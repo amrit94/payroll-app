@@ -10,7 +10,7 @@ interface MonthlySummaryViewProps {
   handleExportExcel: () => void;
   handleExportPdf: () => void;
   setSelectedReportEmployeeId: (id: number) => void;
-  setActiveTab: (tab: 'dashboard' | 'attendance' | 'employees' | 'advances' | 'reports' | 'emp_reports') => void;
+  setActiveTab: (tab: 'dashboard' | 'attendance' | 'reports' | 'emp_reports') => void;
 }
 
 export default function MonthlySummaryView({

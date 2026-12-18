@@ -1,5 +1,5 @@
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,25 @@ def get_paddy_suppliers(db: Session = Depends(get_db)):
     """Retrieve all registered paddy suppliers."""
     return crud.get_paddy_suppliers(db)
 
+@router.get("/suppliers/recommendations", response_model=List[schemas.PaddySupplierRecommendation])
+def get_paddy_supplier_recommendations(
+    name: str = "",
+    contact_number: str = "",
+    location: str = "",
+    exclude_id: Optional[int] = None,
+    limit: int = Query(5, ge=1, le=20),
+    db: Session = Depends(get_db),
+):
+    """Recommend existing paddy suppliers from the database to prevent duplicate registration."""
+    return crud.get_paddy_supplier_recommendations(
+        db,
+        name=name,
+        contact_number=contact_number,
+        location=location,
+        exclude_id=exclude_id,
+        limit=limit,
+    )
+
 @router.get("/suppliers/{supplier_id}", response_model=schemas.PaddySupplierDetailOut)
 def get_paddy_supplier(supplier_id: int, db: Session = Depends(get_db)):
     """Retrieve details for a specific paddy supplier, including deliveries."""
@@ -29,9 +48,10 @@ def get_paddy_supplier(supplier_id: int, db: Session = Depends(get_db)):
 @router.post("/suppliers", response_model=schemas.PaddySupplierOut, status_code=status.HTTP_201_CREATED)
 def create_paddy_supplier(supplier: schemas.PaddySupplierCreate, db: Session = Depends(get_db)):
     """Register a new paddy supplier."""
-    # Check name uniqueness (case-insensitive)
+    # Check name uniqueness (case-insensitive, trimmed)
+    clean_name = supplier.name.strip()
     existing_name = db.query(models.PaddySupplier).filter(
-        func.lower(models.PaddySupplier.name) == func.lower(supplier.name)
+        func.lower(func.trim(models.PaddySupplier.name)) == clean_name.lower()
     ).first()
     if existing_name:
         raise HTTPException(
@@ -62,9 +82,10 @@ def update_paddy_supplier(supplier_id: int, supplier: schemas.PaddySupplierUpdat
         
     # Check name uniqueness (if changed)
     if supplier.name is not None and supplier.name.strip() != "":
-        if supplier.name.lower() != db_supplier.name.lower():
+        clean_name = supplier.name.strip()
+        if clean_name.lower() != db_supplier.name.strip().lower():
             existing_name = db.query(models.PaddySupplier).filter(
-                func.lower(models.PaddySupplier.name) == func.lower(supplier.name),
+                func.lower(func.trim(models.PaddySupplier.name)) == clean_name.lower(),
                 models.PaddySupplier.id != supplier_id
             ).first()
             if existing_name:

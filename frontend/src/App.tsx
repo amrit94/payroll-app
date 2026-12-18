@@ -10,17 +10,13 @@ import LoginView from './components/LoginView';
 import Sidebar from './components/Sidebar';
 import DashboardView from './components/DashboardView';
 import AttendanceLedgerView from './components/AttendanceLedgerView';
-import EmployeeRegistryView from './components/EmployeeRegistryView';
-import CashAdvancesLedgerView from './components/CashAdvancesLedgerView';
 import MonthlySummaryView from './components/MonthlySummaryView';
 import EmployeeDailyLogsView from './components/EmployeeDailyLogsView';
 import PaddyVendorsView from './components/PaddyVendorsView';
 import ActivitySidebar from './components/ActivitySidebar';
 import { 
   AddEmployeeModal, 
-  EditEmployeeModal, 
-  AddExtraWorkModal, 
-  AddAdvanceModal 
+  AddExtraWorkModal
 } from './components/Modals';
 export default function App() {
   // Auth state
@@ -67,16 +63,16 @@ export default function App() {
   };
 
   // Navigation & Date contexts
-  const getTabFromHash = (): 'dashboard' | 'attendance' | 'employees' | 'advances' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' => {
+  const getTabFromHash = (): 'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' => {
     const hash = window.location.hash.replace('#/', '');
     const cleanTab = hash.split('?')[0];
-    if (['dashboard', 'attendance', 'employees', 'advances', 'reports', 'emp_reports', 'paddy_vendors', 'paddy_compare'].includes(cleanTab)) {
+    if (['dashboard', 'attendance', 'reports', 'emp_reports', 'paddy_vendors', 'paddy_compare'].includes(cleanTab)) {
       return cleanTab as any;
     }
     return 'dashboard';
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'attendance' | 'employees' | 'advances' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare'>(getTabFromHash());
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare'>(getTabFromHash());
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -135,8 +131,6 @@ export default function App() {
 
   // Modal / Input States
   const [showAddEmpModal, setShowAddEmpModal] = useState<boolean>(false);
-  const [showEditEmpModal, setShowEditEmpModal] = useState<boolean>(false);
-  const [currentEmp, setCurrentEmp] = useState<Employee | null>(null);
   
   const [newEmpName, setNewEmpName] = useState('');
   const [newEmpId, setNewEmpId] = useState('');
@@ -151,12 +145,6 @@ export default function App() {
   const [extraWorkAmount, setExtraWorkAmount] = useState<number>(0);
   const [extraWorkDesc, setExtraWorkDesc] = useState('');
 
-  // Cash Advance allocation modal
-  const [showAdvanceModal, setShowAdvanceModal] = useState<boolean>(false);
-  const [advEmployeeId, setAdvEmployeeId] = useState<number | null>(null);
-  const [advDate, setAdvDate] = useState(new Date().toISOString().substring(0, 10));
-  const [advAmount, setAdvAmount] = useState<number>(0);
-  const [advDesc, setAdvDesc] = useState('');
   // General feedback messages
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -191,12 +179,6 @@ export default function App() {
       fetchAttendance(selectedDate);
     }
   }, [selectedDate, activeTab]);
-
-  useEffect(() => {
-    if (activeTab === 'advances') {
-      fetchAdvances(selectedMonth);
-    }
-  }, [selectedMonth, activeTab]);
 
   useEffect(() => {
     if (activeTab === 'reports' || activeTab === 'dashboard') {
@@ -293,10 +275,15 @@ export default function App() {
   const fetchAttendance = async (dateStr: string) => {
     setLoading(true);
     try {
-      const res = await axios.get(`${API_BASE_URL}/api/attendance?date_str=${dateStr}`);
-      setAttendance(res.data);
+      const monthStr = dateStr.substring(0, 7);
+      const [attRes, advRes] = await Promise.all([
+        axios.get(`${API_BASE_URL}/api/attendance?date_str=${dateStr}`),
+        axios.get(`${API_BASE_URL}/api/advances?month=${monthStr}`),
+      ]);
+      setAttendance(attRes.data);
+      setAdvances(advRes.data);
       // Synchronize lock status for the date
-      await fetchCycleLock(dateStr.substring(0, 7));
+      await fetchCycleLock(monthStr);
     } catch (err: any) {
       showToast(err.response?.data?.detail || "Failed to fetch daily ledger", true);
     } finally {
@@ -304,16 +291,12 @@ export default function App() {
     }
   };
 
-  const fetchAdvances = async (monthStr: string) => {
-    setLoading(true);
+  const refreshAdvances = async (monthStr: string) => {
     try {
       const res = await axios.get(`${API_BASE_URL}/api/advances?month=${monthStr}`);
       setAdvances(res.data);
-      await fetchCycleLock(monthStr);
     } catch (err: any) {
       showToast(err.response?.data?.detail || "Failed to fetch cash advances", true);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -351,31 +334,13 @@ export default function App() {
       setNewEmpRate(20);
       setNewEmpStatus(true);
       fetchEmployees();
+      if (activeTab === 'attendance') {
+        fetchAttendance(selectedDate);
+      }
     } catch (err: any) {
       const errMsg = err.response?.data?.detail || "Error onboarding employee";
       showToast(errMsg, true);
       addMutationLog(`Failed to onboard employee '${newEmpName}': ${errMsg}`, 'ERROR', 'Employee');
-    }
-  };
-
-  const handleUpdateEmployee = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentEmp) return;
-    try {
-      await axios.put(`${API_BASE_URL}/api/employees/${currentEmp.id}`, {
-        name: newEmpName,
-        hourly_rate: Number(newEmpRate),
-        is_active: newEmpStatus
-      });
-      showToast("Employee details updated successfully");
-      addMutationLog(`Updated profile config for '${newEmpName}' (${currentEmp.employee_id})`, 'UPDATE', 'Employee');
-      setShowEditEmpModal(false);
-      setCurrentEmp(null);
-      fetchEmployees();
-    } catch (err: any) {
-      const errMsg = err.response?.data?.detail || "Error updating employee profile";
-      showToast(errMsg, true);
-      addMutationLog(`Failed to update employee '${newEmpName}': ${errMsg}`, 'ERROR', 'Employee');
     }
   };
 
@@ -457,32 +422,28 @@ export default function App() {
     }
   };
 
-  const handleAddAdvance = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!advEmployeeId) {
-      showToast("Please select an employee to assign advance", true);
-      return;
+  const handleQuickAddAdvance = async (employeeId: number, amount: number): Promise<boolean> => {
+    if (amount <= 0) {
+      showToast("Cash advance amount must be greater than zero", true);
+      return false;
     }
     try {
       await axios.post(`${API_BASE_URL}/api/advances`, {
-        employee_id: advEmployeeId,
-        date: advDate,
-        amount: Number(advAmount),
-        description: advDesc || undefined
+        employee_id: employeeId,
+        date: selectedDate,
+        amount: Number(amount),
       });
-      showToast("Cash advance transactions documented persistently.");
-      const emp = employees.find(e => e.id === advEmployeeId);
-      const empName = emp ? emp.name : `ID ${advEmployeeId}`;
-      addMutationLog(`Issued ₹${advAmount.toFixed(2)} cash advance to ${empName} on ${advDate}`, 'CREATE', 'Cash Advance');
-      setShowAdvanceModal(false);
-      // Reset forms
-      setAdvAmount(0);
-      setAdvDesc('');
-      fetchAdvances(selectedMonth);
+      showToast("Cash advance recorded.");
+      const emp = employees.find(e => e.id === employeeId);
+      const empName = emp ? emp.name : `ID ${employeeId}`;
+      addMutationLog(`Issued ₹${amount.toFixed(2)} cash advance to ${empName} on ${selectedDate}`, 'CREATE', 'Cash Advance');
+      await refreshAdvances(selectedDate.substring(0, 7));
+      return true;
     } catch (err: any) {
       const errMsg = err.response?.data?.detail || "Failed to register advance. Month may be locked.";
       showToast(errMsg, true);
       addMutationLog(`Failed to issue cash advance: ${errMsg}`, 'ERROR', 'Cash Advance');
+      return false;
     }
   };
 
@@ -492,7 +453,7 @@ export default function App() {
         await axios.delete(`${API_BASE_URL}/api/advances/${advId}`);
         showToast("Advance transaction voided.");
         addMutationLog(`Voided cash advance transaction record ID ${advId}`, 'DELETE', 'Cash Advance');
-        fetchAdvances(selectedMonth);
+        await refreshAdvances(selectedDate.substring(0, 7));
       } catch (err: any) {
         const errMsg = err.response?.data?.detail || "Failed to delete cash advance";
         showToast(errMsg, true);
@@ -610,44 +571,27 @@ export default function App() {
             isCycleLocked={isCycleLocked}
             loading={loading}
             attendance={attendance}
+            advances={advances}
             handleAttendanceChange={handleAttendanceChange}
             handleDeleteExtraWork={handleDeleteExtraWork}
             handleOpenExtraWork={handleOpenExtraWork}
-          />
-        )}
-
-        {/* 3. EMPLOYEE REGISTRY */}
-        {activeTab === 'employees' && (
-          <EmployeeRegistryView 
-            employees={employees}
-            setSelectedReportEmployeeId={setSelectedReportEmployeeId}
-            setActiveTab={setActiveTab}
-            setCurrentEmp={setCurrentEmp}
-            setNewEmpName={setNewEmpName}
-            setNewEmpRate={setNewEmpRate}
-            setNewEmpStatus={setNewEmpStatus}
-            setShowEditEmpModal={setShowEditEmpModal}
-            setShowAddEmpModal={setShowAddEmpModal}
-          />
-        )}
-
-        {/* 4. CASH ADVANCES LEDGER */}
-        {activeTab === 'advances' && (
-          <CashAdvancesLedgerView 
-            selectedMonth={selectedMonth}
-            isCycleLocked={isCycleLocked}
-            loading={loading}
-            advances={advances}
-            employees={employees}
+            handleQuickAddAdvance={handleQuickAddAdvance}
             handleDeleteAdvance={handleDeleteAdvance}
-            setAdvEmployeeId={setAdvEmployeeId}
-            setAdvAmount={setAdvAmount}
-            setAdvDesc={setAdvDesc}
-            setShowAdvanceModal={setShowAdvanceModal}
+            onOnboardEmployee={() => {
+              setNewEmpId('');
+              setNewEmpName('');
+              setNewEmpRate(20.00);
+              setNewEmpStatus(true);
+              setShowAddEmpModal(true);
+            }}
+            onViewEmployeeLogs={(empId) => {
+              setSelectedReportEmployeeId(empId);
+              setActiveTab('emp_reports');
+            }}
           />
         )}
 
-        {/* 5. LOCK & EXPORTS (MONTHLY COMPENSATION AGGREGATION) */}
+        {/* 3. LOCK & EXPORTS (MONTHLY COMPENSATION AGGREGATION) */}
         {activeTab === 'reports' && (
           <MonthlySummaryView 
             selectedMonth={selectedMonth}
@@ -672,6 +616,7 @@ export default function App() {
             employeeReport={employeeReport}
             handleExportEmployeeExcel={handleExportEmployeeExcel}
             handleExportEmployeePdf={handleExportEmployeePdf}
+            onBackToAttendance={() => setActiveTab('attendance')}
           />
         )}
 
@@ -710,24 +655,7 @@ export default function App() {
         onSubmit={handleAddEmployee}
       />
 
-      {/* 2. Edit Employee Modal */}
-      <EditEmployeeModal 
-        show={showEditEmpModal}
-        onClose={() => {
-          setShowEditEmpModal(false);
-          setCurrentEmp(null);
-        }}
-        currentEmp={currentEmp}
-        newEmpName={newEmpName}
-        setNewEmpName={setNewEmpName}
-        newEmpRate={newEmpRate}
-        setNewEmpRate={setNewEmpRate}
-        newEmpStatus={newEmpStatus}
-        setNewEmpStatus={setNewEmpStatus}
-        onSubmit={handleUpdateEmployee}
-      />
-
-      {/* 3. Add Extra Work Tag Modal */}
+      {/* 2. Add Extra Work Tag Modal */}
       <AddExtraWorkModal 
         show={showExtraWorkModal}
         onClose={() => setShowExtraWorkModal(false)}
@@ -740,22 +668,6 @@ export default function App() {
         extraWorkDesc={extraWorkDesc}
         setExtraWorkDesc={setExtraWorkDesc}
         onSubmit={handleAddExtraWork}
-      />
-
-      {/* 4. Add Cash Advance Modal */}
-      <AddAdvanceModal 
-        show={showAdvanceModal}
-        onClose={() => setShowAdvanceModal(false)}
-        employees={employees}
-        advEmployeeId={advEmployeeId}
-        setAdvEmployeeId={setAdvEmployeeId}
-        advDate={advDate}
-        setAdvDate={setAdvDate}
-        advAmount={advAmount}
-        setAdvAmount={setAdvAmount}
-        advDesc={advDesc}
-        setAdvDesc={setAdvDesc}
-        onSubmit={handleAddAdvance}
       />
     </div>
   );

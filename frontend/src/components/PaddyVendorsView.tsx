@@ -3,13 +3,266 @@ import axios from 'axios';
 import { 
   Plus, Search, Edit3, Trash2, Scale, Calendar, 
   ChevronRight, Wheat, MapPin, Phone, RefreshCw, X, Info,
-  Maximize2, Minimize2, ArrowUpDown, SlidersHorizontal
+  Maximize2, Minimize2, ArrowUpDown, SlidersHorizontal,
+  AlertTriangle, UserCheck
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import type { 
   PaddySupplierDetail, PaddySupplierYoYReport, 
-  PaddyProcurementAnalytics
+  PaddyProcurementAnalytics, PaddySupplierRecommendation
 } from '../types';
+
+interface SupplierRecommendationsPanelProps {
+  recommendations: PaddySupplierRecommendation[];
+  loading: boolean;
+  onSelectSupplier: (rec: PaddySupplierRecommendation) => void;
+}
+
+function SupplierRecommendationsPanel({
+  recommendations,
+  loading,
+  onSelectSupplier,
+}: SupplierRecommendationsPanelProps) {
+  if (loading && recommendations.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-800 bg-[#0a0f1c] px-3.5 py-2.5 flex items-center gap-2 text-xs text-slate-400">
+        <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-400 flex-shrink-0" />
+        <span>Checking database for existing suppliers...</span>
+      </div>
+    );
+  }
+
+  if (recommendations.length === 0) {
+    return null;
+  }
+
+  const hasExactDuplicate = recommendations.some((r) => r.is_exact_duplicate);
+
+  return (
+    <div
+      className={`rounded-2xl border p-3.5 space-y-2.5 animate-fade-in ${
+        hasExactDuplicate
+          ? 'border-rose-500/40 bg-rose-950/20'
+          : 'border-amber-500/30 bg-amber-950/15'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2">
+          <AlertTriangle
+            className={`h-4 w-4 mt-0.5 flex-shrink-0 ${
+              hasExactDuplicate ? 'text-rose-400' : 'text-amber-400'
+            }`}
+          />
+          <div>
+            <p
+              className={`text-xs font-bold ${
+                hasExactDuplicate ? 'text-rose-300' : 'text-amber-300'
+              }`}
+            >
+              {hasExactDuplicate
+                ? 'Already Registered in Database'
+                : 'Matching Suppliers in Database'}
+            </p>
+            <p className="text-[11px] text-slate-400 leading-snug">
+              {hasExactDuplicate
+                ? 'An existing supplier matches this exact name or contact number. Open their profile instead of creating a duplicate.'
+                : 'Review these existing records so the same supplier is not registered twice.'}
+            </p>
+          </div>
+        </div>
+        {loading && (
+          <RefreshCw className="h-3.5 w-3.5 animate-spin text-slate-400 flex-shrink-0 mt-0.5" />
+        )}
+      </div>
+
+      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+        {recommendations.map((rec) => (
+          <div
+            key={rec.id}
+            className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-3 ${
+              rec.is_exact_duplicate
+                ? 'border-rose-500/35 bg-[#120d16]'
+                : 'border-slate-800 bg-[#111827]/90'
+            }`}
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center flex-wrap gap-1.5">
+                <span className="text-[10px] font-mono font-bold text-indigo-400">
+                  {rec.supplier_id}
+                </span>
+                <span className="text-xs font-extrabold text-white truncate">
+                  {rec.name}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-400">
+                <span className="inline-flex items-center">
+                  <MapPin className="h-3 w-3 mr-0.5 text-slate-500" />
+                  {rec.location}
+                </span>
+                <span className="inline-flex items-center font-mono">
+                  <Phone className="h-3 w-3 mr-0.5 text-slate-500" />
+                  {rec.contact_number || 'No phone'}
+                </span>
+                <span>
+                  {rec.deliveries_count}{' '}
+                  {rec.deliveries_count === 1 ? 'delivery' : 'deliveries'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {rec.match_reasons.map((reason) => (
+                  <span
+                    key={reason}
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider ${
+                      reason.startsWith('Exact')
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                    }`}
+                  >
+                    {reason}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectSupplier(rec)}
+              className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-bold transition-colors"
+              title="Open this registered supplier profile"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>Use Existing</span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface SupplierFormModalProps {
+  title: string;
+  subtitle: string;
+  submitLabel: string;
+  icon: React.ReactNode;
+  supplierName: string;
+  setSupplierName: (value: string) => void;
+  supplierContact: string;
+  setSupplierContact: (value: string) => void;
+  supplierLocation: string;
+  setSupplierLocation: (value: string) => void;
+  recommendations: PaddySupplierRecommendation[];
+  recommendationsLoading: boolean;
+  hasExactDuplicate: boolean;
+  onSelectRecommendedSupplier: (rec: PaddySupplierRecommendation) => void;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+}
+
+function SupplierFormModal({
+  title,
+  subtitle,
+  submitLabel,
+  icon,
+  supplierName,
+  setSupplierName,
+  supplierContact,
+  setSupplierContact,
+  supplierLocation,
+  setSupplierLocation,
+  recommendations,
+  recommendationsLoading,
+  hasExactDuplicate,
+  onSelectRecommendedSupplier,
+  onClose,
+  onSubmit,
+}: SupplierFormModalProps) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#0d121f] border border-slate-800 rounded-3xl p-6 shadow-2xl relative animate-scale-in">
+        <button
+          onClick={onClose}
+          className="absolute right-4 top-4 p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800/50"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        <h3 className="text-lg font-bold text-white mb-1.5 flex items-center gap-2">
+          {icon}
+          {title}
+        </h3>
+        <p className="text-xs text-slate-400 mb-5">{subtitle}</p>
+
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Full Legal Name</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Haran Borah"
+              value={supplierName}
+              onChange={(e) => setSupplierName(e.target.value)}
+              className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number (Optional)</label>
+            <input
+              type="tel"
+              placeholder="e.g. 9876543210"
+              value={supplierContact}
+              onChange={(e) => setSupplierContact(e.target.value)}
+              className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Village / Regional Location</label>
+            <input
+              type="text"
+              required
+              list="paddy-location-suggestions"
+              placeholder="e.g. Kharupetia"
+              value={supplierLocation}
+              onChange={(e) => setSupplierLocation(e.target.value)}
+              className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+            />
+          </div>
+
+          <SupplierRecommendationsPanel
+            recommendations={recommendations}
+            loading={recommendationsLoading}
+            onSelectSupplier={onSelectRecommendedSupplier}
+          />
+
+          <div className="pt-2 flex justify-end space-x-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl min-h-[40px]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={hasExactDuplicate}
+              className={`px-5 py-2 font-bold rounded-xl text-xs min-h-[40px] shadow-lg ${
+                hasExactDuplicate
+                  ? 'bg-slate-700 text-slate-400 cursor-not-allowed shadow-none'
+                  : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/15'
+              }`}
+            >
+              {submitLabel}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 interface PaddyVendorsViewProps {
   isCompareMode: boolean;
@@ -78,6 +331,10 @@ export default function PaddyVendorsView({
   const [supplierName, setSupplierName] = useState('');
   const [supplierContact, setSupplierContact] = useState('');
   const [supplierLocation, setSupplierLocation] = useState('');
+  const [recommendationState, setRecommendationState] = useState<{
+    key: string;
+    items: PaddySupplierRecommendation[];
+  }>({ key: '', items: [] });
 
   // Delivery form state
   const [deliveryDate, setDeliveryDate] = useState(new Date().toISOString().substring(0, 10));
@@ -122,6 +379,75 @@ export default function PaddyVendorsView({
   }, []);
 
 
+
+  const trimmedRecName = supplierName.trim();
+  const trimmedRecContact = supplierContact.trim();
+  const trimmedRecLocation = supplierLocation.trim();
+  const hasRecommendationQuery =
+    trimmedRecName.length >= 1 ||
+    trimmedRecContact.length >= 2 ||
+    trimmedRecLocation.length >= 2;
+  const isSupplierModalOpen = showAddModal || showEditModal;
+  const currentRecQueryKey =
+    isSupplierModalOpen && hasRecommendationQuery
+      ? `${showEditModal ? selectedSupplierId : 'new'}|${trimmedRecName}|${trimmedRecContact}|${trimmedRecLocation}`
+      : '';
+
+  // Fetch live supplier recommendations from database while registering or updating
+  useEffect(() => {
+    if (!currentRecQueryKey) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await axios.get<PaddySupplierRecommendation[]>(
+          `${API_BASE_URL}/api/paddy/suppliers/recommendations`,
+          {
+            params: {
+              name: trimmedRecName,
+              contact_number: trimmedRecContact,
+              location: trimmedRecLocation,
+              exclude_id: showEditModal && selectedSupplierId ? selectedSupplierId : undefined,
+              limit: 5,
+            },
+            signal: controller.signal,
+          }
+        );
+        setRecommendationState({ key: currentRecQueryKey, items: res.data });
+      } catch (err: unknown) {
+        if (!axios.isCancel(err)) {
+          setRecommendationState({ key: currentRecQueryKey, items: [] });
+        }
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [currentRecQueryKey, trimmedRecName, trimmedRecContact, trimmedRecLocation, showEditModal, selectedSupplierId]);
+
+  const recommendations = currentRecQueryKey ? recommendationState.items : [];
+  const recommendationsLoading = Boolean(currentRecQueryKey) && recommendationState.key !== currentRecQueryKey;
+
+  const handleSelectRecommendedSupplier = (rec: PaddySupplierRecommendation) => {
+    setShowAddModal(false);
+    setShowEditModal(false);
+    setRecommendationState({ key: '', items: [] });
+    setSearchQuery('');
+    setFilterLocation('All');
+    setFilterVariety('All');
+    setMinWeight(0);
+    setLastFilterHash(`-All-All-0-${sortBy}-${sortOrder}`);
+    onToggleCompareMode(false);
+    setSelectedSupplierId(rec.id);
+    showToast(`Switched to existing supplier ${rec.name} (${rec.supplier_id})`);
+  };
+
+  const hasExactDuplicate = recommendations.some((r) => r.is_exact_duplicate);
 
   const fetchSuppliers = async () => {
     setLoading(true);
@@ -174,9 +500,9 @@ export default function PaddyVendorsView({
 
     try {
       const res = await axios.post(`${API_BASE_URL}/api/paddy/suppliers`, {
-        name: supplierName,
+        name: supplierName.trim(),
         contact_number: supplierContact.trim(),
-        location: supplierLocation
+        location: supplierLocation.trim()
       });
       showToast('Supplier successfully registered');
       addMutationLog(
@@ -220,9 +546,9 @@ export default function PaddyVendorsView({
 
     try {
       await axios.put(`${API_BASE_URL}/api/paddy/suppliers/${selectedSupplierId}`, {
-        name: supplierName,
+        name: supplierName.trim(),
         contact_number: supplierContact.trim(),
-        location: supplierLocation
+        location: supplierLocation.trim()
       });
       showToast('Supplier registry profile updated successfully');
       addMutationLog(
@@ -983,149 +1309,53 @@ export default function PaddyVendorsView({
 
       {/* 1. Register Supplier Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-[#0d121f] border border-slate-800 rounded-3xl p-6 shadow-2xl relative animate-scale-in">
-            <button
-              onClick={() => setShowAddModal(false)}
-              className="absolute right-4 top-4 p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800/50"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            
-            <h3 className="text-lg font-bold text-white mb-1.5 flex items-center gap-2">
-              <Wheat className="h-5 w-5 text-indigo-400" />
-              Register Paddy Supplier
-            </h3>
-            <p className="text-xs text-slate-400 mb-5">Create a persistent registry profile for farmers/suppliers.</p>
-            
-            <form onSubmit={handleRegisterSupplier} className="space-y-4">
-              <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Full Legal Name</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Haran Borah"
-                  value={supplierName}
-                  onChange={(e) => setSupplierName(e.target.value)}
-                  className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number (Optional)</label>
-                <input
-                  type="tel"
-                  placeholder="e.g. 9876543210"
-                  value={supplierContact}
-                  onChange={(e) => setSupplierContact(e.target.value)}
-                  className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Village / Regional Location</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Kharupetia"
-                  value={supplierLocation}
-                  onChange={(e) => setSupplierLocation(e.target.value)}
-                  className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl min-h-[40px]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs min-h-[40px] shadow-lg shadow-indigo-600/15"
-                >
-                  Register Profile
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <SupplierFormModal
+          title="Register Paddy Supplier"
+          subtitle="Create a persistent registry profile for farmers/suppliers."
+          submitLabel="Register Profile"
+          icon={<Wheat className="h-5 w-5 text-indigo-400" />}
+          supplierName={supplierName}
+          setSupplierName={setSupplierName}
+          supplierContact={supplierContact}
+          setSupplierContact={setSupplierContact}
+          supplierLocation={supplierLocation}
+          setSupplierLocation={setSupplierLocation}
+          recommendations={recommendations}
+          recommendationsLoading={recommendationsLoading}
+          hasExactDuplicate={hasExactDuplicate}
+          onSelectRecommendedSupplier={handleSelectRecommendedSupplier}
+          onClose={() => setShowAddModal(false)}
+          onSubmit={handleRegisterSupplier}
+        />
       )}
 
       {/* 2. Edit Supplier Modal */}
       {showEditModal && supplierDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-[#0d121f] border border-slate-800 rounded-3xl p-6 shadow-2xl relative animate-scale-in">
-            <button
-              onClick={() => setShowEditModal(false)}
-              className="absolute right-4 top-4 p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800/50"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            
-            <h3 className="text-lg font-bold text-white mb-1.5 flex items-center gap-2">
-              <Edit3 className="h-5 w-5 text-indigo-400" />
-              Update Supplier Profile
-            </h3>
-            <p className="text-xs text-slate-400 mb-5">Modify registry parameters for {supplierDetail.supplier_id}.</p>
-            
-            <form onSubmit={handleUpdateSupplier} className="space-y-4">
-              <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Full Legal Name</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Haran Borah"
-                  value={supplierName}
-                  onChange={(e) => setSupplierName(e.target.value)}
-                  className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number (Optional)</label>
-                <input
-                  type="tel"
-                  placeholder="e.g. 9876543210"
-                  value={supplierContact}
-                  onChange={(e) => setSupplierContact(e.target.value)}
-                  className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Village / Regional Location</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Kharupetia"
-                  value={supplierLocation}
-                  onChange={(e) => setSupplierLocation(e.target.value)}
-                  className="w-full bg-[#111827] text-slate-100 rounded-xl px-3 py-2.5 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl min-h-[40px]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs min-h-[40px]"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <SupplierFormModal
+          title="Update Supplier Profile"
+          subtitle={`Modify registry parameters for ${supplierDetail.supplier_id}.`}
+          submitLabel="Save Changes"
+          icon={<Edit3 className="h-5 w-5 text-indigo-400" />}
+          supplierName={supplierName}
+          setSupplierName={setSupplierName}
+          supplierContact={supplierContact}
+          setSupplierContact={setSupplierContact}
+          supplierLocation={supplierLocation}
+          setSupplierLocation={setSupplierLocation}
+          recommendations={recommendations}
+          recommendationsLoading={recommendationsLoading}
+          hasExactDuplicate={hasExactDuplicate}
+          onSelectRecommendedSupplier={handleSelectRecommendedSupplier}
+          onClose={() => setShowEditModal(false)}
+          onSubmit={handleUpdateSupplier}
+        />
       )}
+
+      <datalist id="paddy-location-suggestions">
+        {uniqueLocations.map((loc) => (
+          <option key={loc} value={loc} />
+        ))}
+      </datalist>
 
       {/* 3. Log Delivery Modal */}
       {showLogModal && supplierDetail && (

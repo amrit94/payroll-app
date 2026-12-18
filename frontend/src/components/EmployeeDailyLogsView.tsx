@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, FileText } from 'lucide-react';
 import type { Employee } from '../types';
 
 interface EmployeeDailyLogsViewProps {
@@ -9,6 +9,7 @@ interface EmployeeDailyLogsViewProps {
   employeeReport: any | null;
   handleExportEmployeeExcel: () => void;
   handleExportEmployeePdf: () => void;
+  onBackToAttendance: () => void;
 }
 
 export default function EmployeeDailyLogsView({
@@ -19,11 +20,19 @@ export default function EmployeeDailyLogsView({
   employeeReport,
   handleExportEmployeeExcel,
   handleExportEmployeePdf,
+  onBackToAttendance,
 }: EmployeeDailyLogsViewProps) {
   return (
     <div className="space-y-6 animate-slide-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
+          <button
+            onClick={onBackToAttendance}
+            className="inline-flex items-center space-x-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors mb-1"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Daily Attendance Ledger</span>
+          </button>
           <h2 className="text-2xl font-bold tracking-tight text-white">Employee Daily Logs</h2>
           <p className="text-sm text-slate-400">Detailed month-level attendance, daily earnings, and adjustments tracker.</p>
         </div>

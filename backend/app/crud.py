@@ -1,6 +1,7 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import extract
 from datetime import date, datetime, timedelta
+from difflib import SequenceMatcher
 from typing import List, Optional
 from . import models, schemas
 from fastapi import HTTPException, status
@@ -366,22 +367,141 @@ def clear_audit_logs(db: Session) -> bool:
 
 # --- PADDY SUPPLIER & PROCUREMENT OPERATIONS ---
 
-def get_paddy_suppliers(db: Session, skip: int = 0, limit: int = 100) -> List[models.PaddySupplier]:
+def get_paddy_suppliers(db: Session, skip: int = 0, limit: int = 1000) -> List[models.PaddySupplier]:
     return db.query(models.PaddySupplier).offset(skip).limit(limit).all()
 
 def get_paddy_supplier(db: Session, supplier_db_id: int) -> Optional[models.PaddySupplier]:
     return db.query(models.PaddySupplier).filter(models.PaddySupplier.id == supplier_db_id).first()
+
+def _normalize_text(value: Optional[str]) -> str:
+    return " ".join((value or "").strip().lower().split())
+
+def score_paddy_supplier_match(
+    supplier: models.PaddySupplier,
+    q_name: str,
+    q_contact: str,
+    q_location: str,
+) -> Optional[dict]:
+    """Score how closely an existing PaddySupplier matches candidate registration/update inputs."""
+    s_name = _normalize_text(supplier.name)
+    s_contact = (supplier.contact_number or "").strip()
+    s_location = _normalize_text(supplier.location)
+
+    score = 0.0
+    reasons: List[str] = []
+    is_exact_duplicate = False
+
+    if q_name:
+        if q_name == s_name:
+            score += 100.0
+            is_exact_duplicate = True
+            reasons.append("Exact name match")
+        elif s_name.startswith(q_name):
+            score += 65.0
+            reasons.append("Similar name")
+        elif len(q_name) >= 2 and (q_name in s_name or s_name in q_name):
+            score += 55.0
+            reasons.append("Similar name")
+        elif len(q_name) >= 3:
+            direct_ratio = SequenceMatcher(None, q_name, s_name).ratio()
+            sorted_q = " ".join(sorted(q_name.split()))
+            sorted_s = " ".join(sorted(s_name.split()))
+            token_ratio = SequenceMatcher(None, sorted_q, sorted_s).ratio()
+            best_ratio = max(direct_ratio, token_ratio)
+            if best_ratio >= 0.62:
+                score += best_ratio * 50.0
+                reasons.append("Similar name")
+
+    if len(q_contact) >= 2 and s_contact:
+        if q_contact == s_contact:
+            score += 100.0
+            is_exact_duplicate = True
+            reasons.append("Exact phone match")
+        elif s_contact.startswith(q_contact):
+            score += 60.0
+            reasons.append("Phone match")
+        elif q_contact in s_contact:
+            score += 45.0
+            reasons.append("Phone match")
+        elif len(q_contact) >= 7 and SequenceMatcher(None, q_contact, s_contact).ratio() >= 0.8:
+            score += 35.0
+            reasons.append("Similar phone")
+
+    if len(q_location) >= 2 and s_location:
+        has_primary_match = score > 0
+        only_location_entered = not q_name and not q_contact
+        if q_location == s_location:
+            if has_primary_match or only_location_entered:
+                score += 20.0 if has_primary_match else 25.0
+                reasons.append("Same location")
+        elif q_location in s_location or s_location in q_location:
+            if has_primary_match or only_location_entered:
+                score += 10.0 if has_primary_match else 15.0
+                reasons.append("Similar location")
+
+    if score <= 0:
+        return None
+
+    deliveries_count = len(supplier.deliveries) if supplier.deliveries is not None else 0
+    return {
+        "id": supplier.id,
+        "supplier_id": supplier.supplier_id,
+        "name": supplier.name,
+        "contact_number": supplier.contact_number,
+        "location": supplier.location,
+        "created_at": supplier.created_at,
+        "deliveries_count": deliveries_count,
+        "match_reasons": reasons,
+        "is_exact_duplicate": is_exact_duplicate,
+        "match_score": round(score, 2),
+    }
+
+def get_paddy_supplier_recommendations(
+    db: Session,
+    name: str = "",
+    contact_number: str = "",
+    location: str = "",
+    exclude_id: Optional[int] = None,
+    limit: int = 5,
+) -> List[dict]:
+    """Query existing suppliers from the database matching candidate inputs to prevent duplicates."""
+    q_name = _normalize_text(name)
+    q_contact = (contact_number or "").strip()
+    q_location = _normalize_text(location)
+
+    if len(q_name) < 1 and len(q_contact) < 2 and len(q_location) < 2:
+        return []
+
+    query = db.query(models.PaddySupplier).options(joinedload(models.PaddySupplier.deliveries))
+    if exclude_id is not None:
+        query = query.filter(models.PaddySupplier.id != exclude_id)
+
+    matches: List[dict] = []
+    for sup in query.all():
+        scored = score_paddy_supplier_match(sup, q_name, q_contact, q_location)
+        if scored is not None:
+            matches.append(scored)
+
+    matches.sort(
+        key=lambda item: (item["is_exact_duplicate"], item["match_score"], item["deliveries_count"]),
+        reverse=True,
+    )
+    return matches[:limit]
 
 def create_paddy_supplier(db: Session, supplier: schemas.PaddySupplierCreate) -> models.PaddySupplier:
     max_id = db.query(models.PaddySupplier.id).order_by(models.PaddySupplier.id.desc()).first()
     next_val = (max_id[0] + 1) if max_id else 1
     supplier_id = f"SUP-{next_val:04d}"
 
+    clean_name = supplier.name.strip()
+    clean_contact = supplier.contact_number.strip()
+    clean_location = supplier.location.strip()
+
     db_supplier = models.PaddySupplier(
         supplier_id=supplier_id,
-        name=supplier.name,
-        contact_number=supplier.contact_number,
-        location=supplier.location
+        name=clean_name,
+        contact_number=clean_contact,
+        location=clean_location
     )
     db.add(db_supplier)
     db.commit()
@@ -391,7 +511,7 @@ def create_paddy_supplier(db: Session, supplier: schemas.PaddySupplierCreate) ->
         db, 
         "CREATE", 
         "Supplier", 
-        f"Registered paddy supplier '{supplier.name}' ({supplier_id}) from Location: {supplier.location}, Contact: {supplier.contact_number}"
+        f"Registered paddy supplier '{clean_name}' ({supplier_id}) from Location: {clean_location}, Contact: {clean_contact}"
     )
     return db_supplier
 
@@ -406,6 +526,9 @@ def update_paddy_supplier(db: Session, supplier_db_id: int, supplier_update: sch
 
     update_data = supplier_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
+        if isinstance(value, str):
+            value = value.strip()
+            update_data[key] = value
         setattr(db_supplier, key, value)
     
     db.commit()

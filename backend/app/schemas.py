@@ -225,6 +225,15 @@ class PaddySupplierDetailOut(PaddySupplierOut):
     class Config:
         from_attributes = True
 
+class PaddySupplierRecommendation(PaddySupplierOut):
+    deliveries_count: int = 0
+    match_reasons: List[str] = []
+    is_exact_duplicate: bool = False
+    match_score: float = 0.0
+
+    class Config:
+        from_attributes = True
+
 class YoYComparisonItem(BaseModel):
     year: int
     deliveries_count: int

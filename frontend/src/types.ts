@@ -87,6 +87,13 @@ export interface PaddySupplierDetail extends PaddySupplier {
   deliveries: PaddyDelivery[];
 }
 
+export interface PaddySupplierRecommendation extends PaddySupplier {
+  deliveries_count: number;
+  match_reasons: string[];
+  is_exact_duplicate: boolean;
+  match_score: number;
+}
+
 export interface YoYComparisonItem {
   year: number;
   deliveries_count: number;

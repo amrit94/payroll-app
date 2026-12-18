@@ -5,10 +5,7 @@ import {
   X, 
   TrendingUp, 
   CalendarDays, 
-  Users, 
-  IndianRupee, 
   FileText, 
-  ClipboardList, 
   Lock, 
   Unlock,
   Wheat,
@@ -16,8 +13,8 @@ import {
 } from 'lucide-react';
 
 interface SidebarProps {
-  activeTab: 'dashboard' | 'attendance' | 'employees' | 'advances' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare';
-  setActiveTab: (tab: 'dashboard' | 'attendance' | 'employees' | 'advances' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare') => void;
+  activeTab: 'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare';
+  setActiveTab: (tab: 'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare') => void;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
   selectedMonth: string;
@@ -92,7 +89,7 @@ export default function Sidebar({
           <button
             onClick={() => { setActiveTab('attendance'); setMobileMenuOpen(false); }}
             className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
-              activeTab === 'attendance'
+              activeTab === 'attendance' || activeTab === 'emp_reports'
                 ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
                 : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
             }`}
@@ -100,34 +97,6 @@ export default function Sidebar({
             <CalendarDays className="h-5 w-5 flex-shrink-0" />
             <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
               Attendance Ledger
-            </span>
-          </button>
-          
-          <button
-            onClick={() => { setActiveTab('employees'); setMobileMenuOpen(false); }}
-            className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
-              activeTab === 'employees'
-                ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
-                : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
-            }`}
-          >
-            <Users className="h-5 w-5 flex-shrink-0" />
-            <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
-              Employee Registry
-            </span>
-          </button>
-          
-          <button
-            onClick={() => { setActiveTab('advances'); setMobileMenuOpen(false); }}
-            className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
-              activeTab === 'advances'
-                ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
-                : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
-            }`}
-          >
-            <IndianRupee className="h-5 w-5 flex-shrink-0" />
-            <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
-              Cash Advances
             </span>
           </button>
           
@@ -142,20 +111,6 @@ export default function Sidebar({
             <FileText className="h-5 w-5 flex-shrink-0" />
             <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
               Lock & Export
-            </span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('emp_reports'); setMobileMenuOpen(false); }}
-            className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
-              activeTab === 'emp_reports'
-                ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
-                : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
-            }`}
-          >
-            <ClipboardList className="h-5 w-5 flex-shrink-0" />
-            <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
-              Employee Daily Logs
             </span>
           </button>
 
