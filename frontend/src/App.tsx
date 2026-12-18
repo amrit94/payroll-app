@@ -610,6 +610,8 @@ export default function App() {
         {activeTab === 'emp_reports' && (
           <EmployeeDailyLogsView 
             employees={employees}
+            selectedMonth={selectedMonth}
+            setSelectedMonth={setSelectedMonth}
             selectedReportEmployeeId={selectedReportEmployeeId}
             setSelectedReportEmployeeId={setSelectedReportEmployeeId}
             reportLoading={reportLoading}

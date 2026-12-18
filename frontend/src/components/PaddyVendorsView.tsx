@@ -9,7 +9,8 @@ import {
 import { API_BASE_URL } from '../config';
 import type { 
   PaddySupplierDetail, PaddySupplierYoYReport, 
-  PaddyProcurementAnalytics, PaddySupplierRecommendation
+  PaddyProcurementAnalytics, PaddySupplierRecommendation,
+  PaddySupplierYearlyStatus
 } from '../types';
 
 interface SupplierRecommendationsPanelProps {
@@ -341,6 +342,7 @@ export default function PaddyVendorsView({
   const [deliveryVariety, setDeliveryVariety] = useState('Ranjit');
   const [customVariety, setCustomVariety] = useState('');
   const [deliveryWeight, setDeliveryWeight] = useState<number>(0);
+  const [togglingFlags, setTogglingFlags] = useState<Record<string, boolean>>({});
 
   // Fetch initial suppliers and dashboard statistics
   useEffect(() => {
@@ -567,6 +569,109 @@ export default function PaddyVendorsView({
     }
   };
 
+  const handleToggleSupplierFlag = async (
+    sup: PaddySupplierDetail,
+    year: number,
+    field: 'is_contacted' | 'more_available'
+  ) => {
+    const toggleKey = `${sup.id}-${year}-${field}`;
+    if (togglingFlags[toggleKey]) return;
+
+    const existingStatus = sup.yearly_statuses?.find((s) => s.year === year);
+    const previousStatus: PaddySupplierYearlyStatus = existingStatus || {
+      year,
+      is_contacted: false,
+      more_available: false,
+    };
+    const nextValue = !previousStatus[field];
+    const nextStatus: PaddySupplierYearlyStatus = {
+      ...previousStatus,
+      [field]: nextValue,
+    };
+    const label = field === 'is_contacted' ? 'Is Contacted' : 'More Available';
+
+    const applyStatus = (
+      statuses: PaddySupplierYearlyStatus[] | undefined,
+      target: PaddySupplierYearlyStatus
+    ): PaddySupplierYearlyStatus[] => {
+      const list = statuses ? [...statuses] : [];
+      const idx = list.findIndex((s) => s.year === year);
+      if (idx >= 0) {
+        list[idx] = target;
+      } else {
+        list.push(target);
+      }
+      return list;
+    };
+
+    setTogglingFlags((prev) => ({ ...prev, [toggleKey]: true }));
+    setSuppliers((prev) =>
+      prev.map((item) =>
+        item.id === sup.id
+          ? { ...item, yearly_statuses: applyStatus(item.yearly_statuses, nextStatus) }
+          : item
+      )
+    );
+    setSupplierDetail((prev) =>
+      prev && prev.id === sup.id
+        ? { ...prev, yearly_statuses: applyStatus(prev.yearly_statuses, nextStatus) }
+        : prev
+    );
+
+    try {
+      const res = await axios.put<PaddySupplierYearlyStatus>(
+        `${API_BASE_URL}/api/paddy/suppliers/${sup.id}/status`,
+        {
+          year,
+          [field]: nextValue,
+        }
+      );
+      setSuppliers((prev) =>
+        prev.map((item) =>
+          item.id === sup.id
+            ? { ...item, yearly_statuses: applyStatus(item.yearly_statuses, res.data) }
+            : item
+        )
+      );
+      setSupplierDetail((prev) =>
+        prev && prev.id === sup.id
+          ? { ...prev, yearly_statuses: applyStatus(prev.yearly_statuses, res.data) }
+          : prev
+      );
+      addMutationLog(
+        `Updated ${year} status for '${sup.name}' (${sup.supplier_id}): ${label} -> ${nextValue ? 'Yes' : 'No'}`,
+        'UPDATE',
+        'Supplier'
+      );
+      showToast(`${sup.name} (${year}): ${label} marked ${nextValue ? 'Yes' : 'No'}`);
+    } catch (err: unknown) {
+      setSuppliers((prev) =>
+        prev.map((item) =>
+          item.id === sup.id
+            ? { ...item, yearly_statuses: applyStatus(item.yearly_statuses, previousStatus) }
+            : item
+        )
+      );
+      setSupplierDetail((prev) =>
+        prev && prev.id === sup.id
+          ? { ...prev, yearly_statuses: applyStatus(prev.yearly_statuses, previousStatus) }
+          : prev
+      );
+      const errMsg =
+        axios.isAxiosError(err) && err.response?.data?.detail
+          ? String(err.response.data.detail)
+          : `Failed to update ${label}`;
+      showToast(errMsg, true);
+      addMutationLog(`Failed to update ${year} ${label} for '${sup.name}': ${errMsg}`, 'ERROR', 'Supplier');
+    } finally {
+      setTogglingFlags((prev) => {
+        const next = { ...prev };
+        delete next[toggleKey];
+        return next;
+      });
+    }
+  };
+
   // Delete/Deregister Supplier
   const handleDeleteSupplier = async () => {
     if (!selectedSupplierId || !supplierDetail) return;
@@ -664,9 +769,13 @@ export default function PaddyVendorsView({
   const uniqueVarieties = Array.from(new Set(
     suppliers.flatMap(s => s.deliveries ? s.deliveries.map(d => d.variety) : [])
   )).filter(Boolean).sort();
-  const uniqueYears = Array.from(new Set(
-    suppliers.flatMap(s => s.deliveries ? s.deliveries.map(d => new Date(d.delivery_date).getFullYear()) : [])
-  )).filter(Boolean).sort((a, b) => b - a);
+  const currentCalendarYear = new Date().getFullYear();
+  const uniqueYears = Array.from(new Set([
+    currentCalendarYear,
+    ...suppliers.flatMap(s => s.deliveries ? s.deliveries.map(d => new Date(d.delivery_date).getFullYear()) : []),
+    ...suppliers.flatMap(s => s.yearly_statuses ? s.yearly_statuses.map(ys => ys.year) : []),
+  ])).filter(Boolean).sort((a, b) => b - a);
+  const activeStatusYear = timePeriod === 'All-Time' ? currentCalendarYear : parseInt(timePeriod, 10);
 
   // Compile selected time period statistics for sorting and comparison
   const processedSuppliers = suppliers.map(sup => {
@@ -1008,20 +1117,22 @@ export default function PaddyVendorsView({
                       <th className="py-3 px-4 text-center">Deliveries ({timePeriod})</th>
                       <th className="py-3 px-4 text-right">Volume ({timePeriod === 'All-Time' ? 'All-Time' : timePeriod})</th>
                       <th className="py-3 px-4">Paddy Varieties</th>
+                      <th className="py-3 px-4 text-center">Is Contacted ({activeStatusYear})</th>
+                      <th className="py-3 px-4 text-center">More Available ({activeStatusYear})</th>
                       <th className="py-3 px-4 text-center w-36">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-850">
                     {loading ? (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-slate-500">
+                        <td colSpan={10} className="py-12 text-center text-slate-500">
                           <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-indigo-400" />
                           <span className="text-xs">Loading supplier comparisons...</span>
                         </td>
                       </tr>
                     ) : sortedSuppliers.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-8 text-center text-slate-500 text-xs">
+                        <td colSpan={10} className="py-8 text-center text-slate-500 text-xs">
                           No supplier records found matching current search/filter metrics.
                         </td>
                       </tr>
@@ -1030,6 +1141,9 @@ export default function PaddyVendorsView({
                         const varietiesList = sup.deliveries 
                           ? Array.from(new Set(sup.deliveries.map(d => d.variety))).join(', ') 
                           : 'None';
+                        const activeYearStatus = sup.yearly_statuses?.find((s) => s.year === activeStatusYear);
+                        const isContactedForYear = Boolean(activeYearStatus?.is_contacted);
+                        const isMoreAvailableForYear = Boolean(activeYearStatus?.more_available);
                         return (
                           <tr 
                             key={sup.id} 
@@ -1060,6 +1174,30 @@ export default function PaddyVendorsView({
                             </td>
                             <td className="py-3 px-4 text-slate-400 truncate max-w-[150px]" title={varietiesList}>
                               {varietiesList}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <label className="inline-flex items-center justify-center cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isContactedForYear}
+                                  disabled={Boolean(togglingFlags[`${sup.id}-${activeStatusYear}-is_contacted`])}
+                                  onChange={() => handleToggleSupplierFlag(sup, activeStatusYear, 'is_contacted')}
+                                  aria-label={`Mark ${sup.name} as contacted for ${activeStatusYear}`}
+                                  className="h-4 w-4 rounded border-slate-600 bg-[#111827] accent-indigo-500 cursor-pointer disabled:opacity-50"
+                                />
+                              </label>
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <label className="inline-flex items-center justify-center cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isMoreAvailableForYear}
+                                  disabled={Boolean(togglingFlags[`${sup.id}-${activeStatusYear}-more_available`])}
+                                  onChange={() => handleToggleSupplierFlag(sup, activeStatusYear, 'more_available')}
+                                  aria-label={`Mark ${sup.name} as more available for ${activeStatusYear}`}
+                                  className="h-4 w-4 rounded border-slate-600 bg-[#111827] accent-emerald-500 cursor-pointer disabled:opacity-50"
+                                />
+                              </label>
                             </td>
                             <td className="py-3 px-4 text-center">
                               <button

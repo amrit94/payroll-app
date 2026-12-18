@@ -110,6 +110,18 @@ def update_paddy_supplier(supplier_id: int, supplier: schemas.PaddySupplierUpdat
     db_supplier = crud.update_paddy_supplier(db, supplier_id, supplier)
     return db_supplier
 
+@router.put("/suppliers/{supplier_id}/status", response_model=schemas.PaddySupplierYearlyStatusOut)
+def update_paddy_supplier_yearly_status(
+    supplier_id: int,
+    status_update: schemas.PaddySupplierYearlyStatusUpdate,
+    db: Session = Depends(get_db),
+):
+    """Update year-specific Is Contacted and More Available flags for a supplier."""
+    yearly_status = crud.upsert_paddy_supplier_yearly_status(db, supplier_id, status_update)
+    if not yearly_status:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    return yearly_status
+
 @router.delete("/suppliers/{supplier_id}")
 def delete_paddy_supplier(supplier_id: int, db: Session = Depends(get_db)):
     """Deregister a paddy supplier and remove their profile."""

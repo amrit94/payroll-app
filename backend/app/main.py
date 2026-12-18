@@ -7,12 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config as backend_config
 
-from .database import engine, Base
+from .database import engine, Base, ensure_schema_migrations
 from .seed import seed_database
 from .routers import auth, employees, attendance, advances, cycles, reports, audit, paddy
 
-# Initialize database tables
+# Initialize database tables and apply lightweight column migrations
 Base.metadata.create_all(bind=engine)
+ensure_schema_migrations()
 
 # Auto-seed database if empty for demo/testing
 if backend_config.MODE == "dev":

@@ -186,6 +186,8 @@ class PaddySupplierBase(BaseModel):
     name: str = Field(..., description="Full Legal Name")
     contact_number: str = Field(..., description="Primary Contact Number")
     location: str = Field(..., description="Village / Regional Location")
+    is_contacted: bool = Field(default=False, description="Whether supplier has been contacted")
+    more_available: bool = Field(default=False, description="Whether supplier has more paddy available")
 
 class PaddySupplierCreate(PaddySupplierBase):
     pass
@@ -194,6 +196,8 @@ class PaddySupplierUpdate(BaseModel):
     name: Optional[str] = None
     contact_number: Optional[str] = None
     location: Optional[str] = None
+    is_contacted: Optional[bool] = None
+    more_available: Optional[bool] = None
 
 class PaddyDeliveryBase(BaseModel):
     delivery_date: date = Field(..., description="Delivery Date")
@@ -219,8 +223,22 @@ class PaddySupplierOut(PaddySupplierBase):
     class Config:
         from_attributes = True
 
+class PaddySupplierYearlyStatusOut(BaseModel):
+    year: int
+    is_contacted: bool = False
+    more_available: bool = False
+
+    class Config:
+        from_attributes = True
+
+class PaddySupplierYearlyStatusUpdate(BaseModel):
+    year: int = Field(..., ge=2000, le=2100)
+    is_contacted: Optional[bool] = None
+    more_available: Optional[bool] = None
+
 class PaddySupplierDetailOut(PaddySupplierOut):
     deliveries: List[PaddyDeliveryOut] = []
+    yearly_statuses: List[PaddySupplierYearlyStatusOut] = []
 
     class Config:
         from_attributes = True

@@ -80,11 +80,20 @@ export interface PaddySupplier {
   name: string;
   contact_number: string;
   location: string;
+  is_contacted: boolean;
+  more_available: boolean;
   created_at: string;
+}
+
+export interface PaddySupplierYearlyStatus {
+  year: number;
+  is_contacted: boolean;
+  more_available: boolean;
 }
 
 export interface PaddySupplierDetail extends PaddySupplier {
   deliveries: PaddyDelivery[];
+  yearly_statuses?: PaddySupplierYearlyStatus[];
 }
 
 export interface PaddySupplierRecommendation extends PaddySupplier {

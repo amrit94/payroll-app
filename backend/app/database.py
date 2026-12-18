@@ -1,6 +1,6 @@
 import os
 import sys
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
@@ -24,6 +24,41 @@ engine = create_engine(DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
+
+def ensure_schema_migrations():
+    """Add new columns safely to existing tables when running without Alembic."""
+    inspector = inspect(engine)
+    table_names = set(inspector.get_table_names())
+    if "paddy_suppliers" in table_names:
+        existing_cols = {col["name"] for col in inspector.get_columns("paddy_suppliers")}
+        with engine.begin() as conn:
+            if "is_contacted" not in existing_cols:
+                conn.execute(text("ALTER TABLE paddy_suppliers ADD COLUMN is_contacted BOOLEAN NOT NULL DEFAULT 0"))
+            if "more_available" not in existing_cols:
+                conn.execute(text("ALTER TABLE paddy_suppliers ADD COLUMN more_available BOOLEAN NOT NULL DEFAULT 0"))
+
+            if "paddy_supplier_yearly_statuses" in table_names:
+                existing_yearly_count = conn.execute(
+                    text("SELECT COUNT(*) FROM paddy_supplier_yearly_statuses")
+                ).scalar() or 0
+                if existing_yearly_count == 0:
+                    current_year = __import__("datetime").date.today().year
+                    rows = conn.execute(
+                        text("SELECT id, is_contacted, more_available FROM paddy_suppliers WHERE is_contacted = 1 OR more_available = 1")
+                    ).fetchall()
+                    for row in rows:
+                        conn.execute(
+                            text(
+                                "INSERT INTO paddy_supplier_yearly_statuses (supplier_id, year, is_contacted, more_available, updated_at) "
+                                "VALUES (:supplier_id, :year, :is_contacted, :more_available, CURRENT_TIMESTAMP)"
+                            ),
+                            {
+                                "supplier_id": row[0],
+                                "year": current_year,
+                                "is_contacted": bool(row[1]),
+                                "more_available": bool(row[2]),
+                            },
+                        )
 
 def get_db():
     db = SessionLocal()

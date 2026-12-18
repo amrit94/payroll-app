@@ -368,10 +368,27 @@ def clear_audit_logs(db: Session) -> bool:
 # --- PADDY SUPPLIER & PROCUREMENT OPERATIONS ---
 
 def get_paddy_suppliers(db: Session, skip: int = 0, limit: int = 1000) -> List[models.PaddySupplier]:
-    return db.query(models.PaddySupplier).offset(skip).limit(limit).all()
+    return (
+        db.query(models.PaddySupplier)
+        .options(
+            joinedload(models.PaddySupplier.deliveries),
+            joinedload(models.PaddySupplier.yearly_statuses),
+        )
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
 
 def get_paddy_supplier(db: Session, supplier_db_id: int) -> Optional[models.PaddySupplier]:
-    return db.query(models.PaddySupplier).filter(models.PaddySupplier.id == supplier_db_id).first()
+    return (
+        db.query(models.PaddySupplier)
+        .options(
+            joinedload(models.PaddySupplier.deliveries),
+            joinedload(models.PaddySupplier.yearly_statuses),
+        )
+        .filter(models.PaddySupplier.id == supplier_db_id)
+        .first()
+    )
 
 def _normalize_text(value: Optional[str]) -> str:
     return " ".join((value or "").strip().lower().split())
@@ -449,6 +466,8 @@ def score_paddy_supplier_match(
         "name": supplier.name,
         "contact_number": supplier.contact_number,
         "location": supplier.location,
+        "is_contacted": bool(getattr(supplier, "is_contacted", False)),
+        "more_available": bool(getattr(supplier, "more_available", False)),
         "created_at": supplier.created_at,
         "deliveries_count": deliveries_count,
         "match_reasons": reasons,
@@ -501,7 +520,9 @@ def create_paddy_supplier(db: Session, supplier: schemas.PaddySupplierCreate) ->
         supplier_id=supplier_id,
         name=clean_name,
         contact_number=clean_contact,
-        location=clean_location
+        location=clean_location,
+        is_contacted=supplier.is_contacted,
+        more_available=supplier.more_available,
     )
     db.add(db_supplier)
     db.commit()
@@ -523,6 +544,8 @@ def update_paddy_supplier(db: Session, supplier_db_id: int, supplier_update: sch
     old_name = db_supplier.name
     old_contact = db_supplier.contact_number
     old_location = db_supplier.location
+    old_contacted = db_supplier.is_contacted
+    old_more_available = db_supplier.more_available
 
     update_data = supplier_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -541,6 +564,10 @@ def update_paddy_supplier(db: Session, supplier_db_id: int, supplier_update: sch
         changes.append(f"Contact from '{old_contact}' to '{db_supplier.contact_number}'")
     if "location" in update_data and update_data["location"] != old_location:
         changes.append(f"Location from '{old_location}' to '{db_supplier.location}'")
+    if "is_contacted" in update_data and update_data["is_contacted"] != old_contacted:
+        changes.append(f"Contacted -> {'Yes' if db_supplier.is_contacted else 'No'}")
+    if "more_available" in update_data and update_data["more_available"] != old_more_available:
+        changes.append(f"More Available -> {'Yes' if db_supplier.more_available else 'No'}")
     
     changes_str = ", ".join(changes) if changes else "No supplier details changes detected"
     create_audit_log(
@@ -550,6 +577,55 @@ def update_paddy_supplier(db: Session, supplier_db_id: int, supplier_update: sch
         f"Updated supplier registry configuration for '{db_supplier.name}' ({db_supplier.supplier_id}): {changes_str}"
     )
     return db_supplier
+
+def upsert_paddy_supplier_yearly_status(
+    db: Session,
+    supplier_db_id: int,
+    status_update: schemas.PaddySupplierYearlyStatusUpdate,
+) -> Optional[models.PaddySupplierYearlyStatus]:
+    db_supplier = db.query(models.PaddySupplier).filter(models.PaddySupplier.id == supplier_db_id).first()
+    if not db_supplier:
+        return None
+
+    yearly_row = (
+        db.query(models.PaddySupplierYearlyStatus)
+        .filter(
+            models.PaddySupplierYearlyStatus.supplier_id == supplier_db_id,
+            models.PaddySupplierYearlyStatus.year == status_update.year,
+        )
+        .first()
+    )
+
+    if not yearly_row:
+        yearly_row = models.PaddySupplierYearlyStatus(
+            supplier_id=supplier_db_id,
+            year=status_update.year,
+            is_contacted=False,
+            more_available=False,
+        )
+        db.add(yearly_row)
+        db.flush()
+
+    changes = []
+    if status_update.is_contacted is not None and status_update.is_contacted != yearly_row.is_contacted:
+        yearly_row.is_contacted = status_update.is_contacted
+        changes.append(f"Is Contacted -> {'Yes' if yearly_row.is_contacted else 'No'}")
+    if status_update.more_available is not None and status_update.more_available != yearly_row.more_available:
+        yearly_row.more_available = status_update.more_available
+        changes.append(f"More Available -> {'Yes' if yearly_row.more_available else 'No'}")
+
+    db.commit()
+    db.refresh(yearly_row)
+
+    if changes:
+        create_audit_log(
+            db,
+            "UPDATE",
+            "Supplier",
+            f"Updated {status_update.year} status for '{db_supplier.name}' ({db_supplier.supplier_id}): {', '.join(changes)}",
+        )
+
+    return yearly_row
 
 def delete_paddy_supplier(db: Session, supplier_db_id: int) -> bool:
     db_supplier = get_paddy_supplier(db, supplier_db_id)

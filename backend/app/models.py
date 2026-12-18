@@ -87,9 +87,29 @@ class PaddySupplier(Base):
     name = Column(String, nullable=False)
     contact_number = Column(String, nullable=False)
     location = Column(String, nullable=False)
+    is_contacted = Column(Boolean, default=False, nullable=False)
+    more_available = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
     deliveries = relationship("PaddyDelivery", back_populates="supplier", cascade="all, delete-orphan")
+    yearly_statuses = relationship("PaddySupplierYearlyStatus", back_populates="supplier", cascade="all, delete-orphan")
+
+
+class PaddySupplierYearlyStatus(Base):
+    __tablename__ = "paddy_supplier_yearly_statuses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    supplier_id = Column(Integer, ForeignKey("paddy_suppliers.id", ondelete="CASCADE"), nullable=False)
+    year = Column(Integer, nullable=False)
+    is_contacted = Column(Boolean, default=False, nullable=False)
+    more_available = Column(Boolean, default=False, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    supplier = relationship("PaddySupplier", back_populates="yearly_statuses")
+
+    __table_args__ = (
+        UniqueConstraint("supplier_id", "year", name="_supplier_year_status_uc"),
+    )
 
 
 class PaddyDelivery(Base):
