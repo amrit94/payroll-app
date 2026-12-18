@@ -1,10 +1,11 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..core.security import get_current_user
-from .. import schemas, crud
+from .. import schemas, crud, models
 
 router = APIRouter(
     prefix="/api/paddy",
@@ -28,14 +29,64 @@ def get_paddy_supplier(supplier_id: int, db: Session = Depends(get_db)):
 @router.post("/suppliers", response_model=schemas.PaddySupplierOut, status_code=status.HTTP_201_CREATED)
 def create_paddy_supplier(supplier: schemas.PaddySupplierCreate, db: Session = Depends(get_db)):
     """Register a new paddy supplier."""
+    # Check name uniqueness (case-insensitive)
+    existing_name = db.query(models.PaddySupplier).filter(
+        func.lower(models.PaddySupplier.name) == func.lower(supplier.name)
+    ).first()
+    if existing_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A supplier with this name is already registered"
+        )
+    
+    # Check contact number uniqueness (if provided and non-empty)
+    if supplier.contact_number and supplier.contact_number.strip():
+        existing_contact = db.query(models.PaddySupplier).filter(
+            models.PaddySupplier.contact_number == supplier.contact_number.strip()
+        ).first()
+        if existing_contact:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A supplier with this contact number is already registered"
+            )
+
     return crud.create_paddy_supplier(db, supplier)
 
 @router.put("/suppliers/{supplier_id}", response_model=schemas.PaddySupplierOut)
 def update_paddy_supplier(supplier_id: int, supplier: schemas.PaddySupplierUpdate, db: Session = Depends(get_db)):
     """Update details of a registered paddy supplier."""
-    db_supplier = crud.update_paddy_supplier(db, supplier_id, supplier)
+    # Get the existing supplier to update
+    db_supplier = crud.get_paddy_supplier(db, supplier_id)
     if not db_supplier:
         raise HTTPException(status_code=404, detail="Supplier not found")
+        
+    # Check name uniqueness (if changed)
+    if supplier.name is not None and supplier.name.strip() != "":
+        if supplier.name.lower() != db_supplier.name.lower():
+            existing_name = db.query(models.PaddySupplier).filter(
+                func.lower(models.PaddySupplier.name) == func.lower(supplier.name),
+                models.PaddySupplier.id != supplier_id
+            ).first()
+            if existing_name:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="A supplier with this name is already registered"
+                )
+            
+    # Check contact number uniqueness (if changed and not empty)
+    if supplier.contact_number is not None and supplier.contact_number.strip() != "":
+        if supplier.contact_number.strip() != db_supplier.contact_number:
+            existing_contact = db.query(models.PaddySupplier).filter(
+                models.PaddySupplier.contact_number == supplier.contact_number.strip(),
+                models.PaddySupplier.id != supplier_id
+            ).first()
+            if existing_contact:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="A supplier with this contact number is already registered"
+                )
+                
+    db_supplier = crud.update_paddy_supplier(db, supplier_id, supplier)
     return db_supplier
 
 @router.delete("/suppliers/{supplier_id}")

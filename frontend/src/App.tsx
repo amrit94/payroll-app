@@ -572,19 +572,21 @@ export default function App() {
       <main className="flex-1 p-6 md:p-8 md:ml-16 md:mr-16 lg:ml-0 lg:mr-0 overflow-y-auto">
         
         {/* TOAST ALERTS */}
-        {errorMsg && (
-          <div className="mb-6 p-4 bg-rose-500/15 border border-rose-500/30 text-rose-300 rounded-2xl flex items-center space-x-3 animate-fade-in">
-            <AlertTriangle className="h-5 w-5 text-rose-400 flex-shrink-0" />
-            <span className="text-sm font-medium">{errorMsg}</span>
-          </div>
-        )}
-        
-        {successMsg && (
-          <div className="mb-6 p-4 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 rounded-2xl flex items-center space-x-3 animate-fade-in">
-            <Check className="h-5 w-5 text-emerald-400 flex-shrink-0" />
-            <span className="text-sm font-medium">{successMsg}</span>
-          </div>
-        )}
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[100] w-[calc(100%-2rem)] max-w-lg space-y-3 pointer-events-none">
+          {errorMsg && (
+            <div className="p-4 bg-rose-950/85 backdrop-blur-md border border-rose-500/30 text-rose-200 rounded-2xl flex items-center space-x-3 shadow-2xl shadow-rose-950/40 animate-fade-in pointer-events-auto">
+              <AlertTriangle className="h-5 w-5 text-rose-400 flex-shrink-0" />
+              <span className="text-sm font-medium">{errorMsg}</span>
+            </div>
+          )}
+          
+          {successMsg && (
+            <div className="p-4 bg-emerald-950/85 backdrop-blur-md border border-emerald-500/30 text-emerald-200 rounded-2xl flex items-center space-x-3 shadow-2xl shadow-emerald-950/40 animate-fade-in pointer-events-auto">
+              <Check className="h-5 w-5 text-emerald-400 flex-shrink-0" />
+              <span className="text-sm font-medium">{successMsg}</span>
+            </div>
+          )}
+        </div>
 
         {/* TAB CONTENTS */}
 

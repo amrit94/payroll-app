@@ -163,15 +163,19 @@ export default function PaddyVendorsView({
   // Add new Supplier profile
   const handleRegisterSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supplierName.trim() || !supplierContact.trim() || !supplierLocation.trim()) {
-      showToast('All fields are required to register a supplier profile', true);
+    if (!supplierName.trim() || !supplierLocation.trim()) {
+      showToast('Name and Location are required to register a supplier profile', true);
+      return;
+    }
+    if (supplierContact.trim() && !/^\d{10}$/.test(supplierContact.trim())) {
+      showToast('Primary Contact Number must be exactly 10 digits', true);
       return;
     }
 
     try {
       const res = await axios.post(`${API_BASE_URL}/api/paddy/suppliers`, {
         name: supplierName,
-        contact_number: supplierContact,
+        contact_number: supplierContact.trim(),
         location: supplierLocation
       });
       showToast('Supplier successfully registered');
@@ -187,11 +191,13 @@ export default function PaddyVendorsView({
       setSupplierLocation('');
       setShowAddModal(false);
       
+      // Fetch updated lists first so the new supplier is loaded in the state list
+      await fetchSuppliers();
+      await fetchAnalytics();
+      
       // Set newly created supplier as selected
       setSelectedSupplierId(res.data.id);
       onToggleCompareMode(false);
-      fetchSuppliers();
-      fetchAnalytics();
     } catch (err: any) {
       const errMsg = err.response?.data?.detail || 'Failed to register supplier';
       showToast(errMsg, true);
@@ -203,15 +209,19 @@ export default function PaddyVendorsView({
   const handleUpdateSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSupplierId || !supplierDetail) return;
-    if (!supplierName.trim() || !supplierContact.trim() || !supplierLocation.trim()) {
-      showToast('All fields are required to update supplier registry profile', true);
+    if (!supplierName.trim() || !supplierLocation.trim()) {
+      showToast('Name and Location are required to update supplier registry profile', true);
+      return;
+    }
+    if (supplierContact.trim() && !/^\d{10}$/.test(supplierContact.trim())) {
+      showToast('Primary Contact Number must be exactly 10 digits', true);
       return;
     }
 
     try {
       await axios.put(`${API_BASE_URL}/api/paddy/suppliers/${selectedSupplierId}`, {
         name: supplierName,
-        contact_number: supplierContact,
+        contact_number: supplierContact.trim(),
         location: supplierLocation
       });
       showToast('Supplier registry profile updated successfully');
@@ -244,12 +254,13 @@ export default function PaddyVendorsView({
           'Supplier'
         );
         
+        // Fetch updated lists first so the state reflects the deletion before selection resets
+        await fetchSuppliers();
+        await fetchAnalytics();
+        
         setSelectedSupplierId(null);
         setSupplierDetail(null);
         setYoyReport(null);
-        
-        fetchSuppliers();
-        fetchAnalytics();
       } catch (err: any) {
         showToast(err.response?.data?.detail || 'Failed to delete supplier profile', true);
       }
@@ -351,7 +362,8 @@ export default function PaddyVendorsView({
     const matchesSearch = 
       sup.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       sup.supplier_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      sup.location.toLowerCase().includes(searchQuery.toLowerCase());
+      sup.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (sup.contact_number || '').toLowerCase().includes(searchQuery.toLowerCase());
       
     const matchesLocation = filterLocation === 'All' || sup.location === filterLocation;
     const matchesVariety = filterVariety === 'All' || (sup.deliveries && sup.deliveries.some(d => d.variety === filterVariety));
@@ -495,7 +507,7 @@ export default function PaddyVendorsView({
                 </span>
                 <input
                   type="text"
-                  placeholder="Search name, location, ID..."
+                  placeholder="Search name, phone, location, ID..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full bg-[#111827] text-slate-100 rounded-xl pl-10 pr-4 py-2 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[40px]"
@@ -758,7 +770,7 @@ export default function PaddyVendorsView({
                 
                 {/* Profile Card & Action Toolbar */}
                 <div className="glass p-6 rounded-3xl relative overflow-hidden">
-                  <div className="absolute right-0 top-0 h-24 w-24 bg-amber-500/5 rounded-full blur-xl"></div>
+                  <div className="absolute right-0 top-0 h-24 w-24 bg-amber-500/5 rounded-full blur-xl pointer-events-none"></div>
                   
                   <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-850 pb-5">
                     <div className="space-y-1.5">
@@ -1000,10 +1012,9 @@ export default function PaddyVendorsView({
               </div>
 
               <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number (Optional)</label>
                 <input
                   type="tel"
-                  required
                   placeholder="e.g. 9876543210"
                   value={supplierContact}
                   onChange={(e) => setSupplierContact(e.target.value)}
@@ -1074,10 +1085,9 @@ export default function PaddyVendorsView({
               </div>
 
               <div>
-                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 tracking-wider">Primary Contact Number (Optional)</label>
                 <input
                   type="tel"
-                  required
                   placeholder="e.g. 9876543210"
                   value={supplierContact}
                   onChange={(e) => setSupplierContact(e.target.value)}
