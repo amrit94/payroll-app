@@ -5,7 +5,7 @@ import {
   X, 
   TrendingUp, 
   CalendarDays, 
-  FileText, 
+  BookOpen,
   Lock, 
   Unlock,
   Wheat,
@@ -13,8 +13,8 @@ import {
 } from 'lucide-react';
 
 interface SidebarProps {
-  activeTab: 'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare';
-  setActiveTab: (tab: 'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare') => void;
+  activeTab: 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs';
+  setActiveTab: (tab: 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs') => void;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
   selectedMonth: string;
@@ -89,7 +89,7 @@ export default function Sidebar({
           <button
             onClick={() => { setActiveTab('attendance'); setMobileMenuOpen(false); }}
             className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
-              activeTab === 'attendance' || activeTab === 'emp_reports'
+              activeTab === 'attendance' || activeTab === 'emp_reports' || activeTab === 'monthly_snapshot'
                 ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
                 : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
             }`}
@@ -97,20 +97,6 @@ export default function Sidebar({
             <CalendarDays className="h-5 w-5 flex-shrink-0" />
             <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
               Attendance Ledger
-            </span>
-          </button>
-          
-          <button
-            onClick={() => { setActiveTab('reports'); setMobileMenuOpen(false); }}
-            className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
-              activeTab === 'reports'
-                ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
-                : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
-            }`}
-          >
-            <FileText className="h-5 w-5 flex-shrink-0" />
-            <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
-              Lock & Export
             </span>
           </button>
 
@@ -125,6 +111,20 @@ export default function Sidebar({
             <Wheat className="h-5 w-5 flex-shrink-0" />
             <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
               Paddy Procurement
+            </span>
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('docs'); setMobileMenuOpen(false); }}
+            className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
+              activeTab === 'docs'
+                ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
+                : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+            }`}
+          >
+            <BookOpen className="h-5 w-5 flex-shrink-0" />
+            <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
+              Docs
             </span>
           </button>
         </nav>

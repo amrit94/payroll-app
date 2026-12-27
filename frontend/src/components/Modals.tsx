@@ -9,7 +9,6 @@ interface AddEmployeeModalProps {
   show: boolean;
   onClose: () => void;
   newEmpId: string;
-  setNewEmpId: (id: string) => void;
   newEmpName: string;
   setNewEmpName: (name: string) => void;
   newEmpRate: number;
@@ -23,7 +22,6 @@ export function AddEmployeeModal({
   show,
   onClose,
   newEmpId,
-  setNewEmpId,
   newEmpName,
   setNewEmpName,
   newEmpRate,
@@ -48,14 +46,15 @@ export function AddEmployeeModal({
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Alpha-Numeric ID</label>
+            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              Alpha-Numeric ID (Auto-Generated)
+            </label>
             <input
               type="text"
-              required
-              placeholder="e.g. EMP001"
-              value={newEmpId}
-              onChange={(e) => setNewEmpId(e.target.value.toUpperCase())}
-              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+              disabled
+              readOnly
+              value={newEmpId || 'Auto-generated'}
+              className="w-full bg-slate-900 border border-slate-800 text-slate-500 font-mono rounded-xl px-4 py-2.5 text-sm cursor-not-allowed min-h-[44px]"
             />
           </div>
 
@@ -149,6 +148,10 @@ interface EditEmployeeModalProps {
   setNewEmpRate: (rate: number) => void;
   newEmpStatus: boolean;
   setNewEmpStatus: (status: boolean) => void;
+  selectedMonth: string;
+  isCycleLocked: boolean;
+  consistencyBonus: string;
+  setConsistencyBonus: (val: string) => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -162,6 +165,10 @@ export function EditEmployeeModal({
   setNewEmpRate,
   newEmpStatus,
   setNewEmpStatus,
+  selectedMonth,
+  isCycleLocked,
+  consistencyBonus,
+  setConsistencyBonus,
   onSubmit,
 }: EditEmployeeModalProps) {
   if (!show || !currentEmp) return null;
@@ -211,6 +218,27 @@ export function EditEmployeeModal({
               onChange={(e) => setNewEmpRate(Number(e.target.value))}
               className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-cyan-400 uppercase tracking-wider mb-1.5">
+              Consistency Bonus (₹) &bull; {selectedMonth}
+            </label>
+            <input
+              type="number"
+              step="1"
+              min="0"
+              disabled={isCycleLocked}
+              placeholder="0 (leave empty or 0 for none)"
+              value={consistencyBonus}
+              onChange={(e) => setConsistencyBonus(e.target.value)}
+              className="w-full bg-[#111827] border border-slate-700 text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500 min-h-[44px]"
+            />
+            {isCycleLocked && (
+              <p className="text-[11px] text-amber-400 mt-1">
+                Cycle {selectedMonth} is locked — consistency bonus is read-only.
+              </p>
+            )}
           </div>
 
           <div>

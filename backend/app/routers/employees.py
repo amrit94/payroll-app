@@ -19,13 +19,15 @@ def get_employees(active_only: bool = False, db: Session = Depends(get_db)):
 
 @router.post("", response_model=schemas.EmployeeOut, status_code=status.HTTP_201_CREATED)
 def create_employee(employee: schemas.EmployeeCreate, db: Session = Depends(get_db)):
-    """Create a new employee profile with an alphanumeric ID."""
-    db_emp = crud.get_employee_by_uuid(db, employee.employee_id)
-    if db_emp:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Employee ID '{employee.employee_id}' is already registered."
-        )
+    """Create a new employee profile with an auto-generated alphanumeric ID if omitted."""
+    if employee.employee_id and employee.employee_id.strip():
+        clean_id = employee.employee_id.strip().upper()
+        db_emp = crud.get_employee_by_uuid(db, clean_id)
+        if db_emp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Employee ID '{clean_id}' is already registered."
+            )
     return crud.create_employee(db, employee)
 
 @router.put("/{employee_id}", response_model=schemas.EmployeeOut)

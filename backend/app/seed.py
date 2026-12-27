@@ -7,11 +7,6 @@ SEED_EMPLOYEES = [
     ("EMP001", "Arjun Patel", 25.50, True),
     ("EMP002", "Deepa Sharma", 32.00, True),
     ("EMP003", "Rohan Das", 20.00, True),
-    ("EMP004", "Meera Nair", 28.50, True),
-    ("EMP005", "Vikram Singh", 35.00, True),
-    ("EMP006", "Ananya Roy", 24.00, True),
-    ("EMP007", "Suresh Verma", 30.00, True),
-    ("EMP008", "Kavita Devi", 26.50, True),
 ]
 
 SEED_SUPPLIERS = [
@@ -109,6 +104,7 @@ def _seed_payroll_data(db, employees):
                         employee_id=emp.id,
                         date=cur,
                         hours_logged=hours,
+                        hourly_rate=emp.hourly_rate,
                         status="Absent" if is_absent else "Present",
                     )
                     db.add(att)

@@ -1,12 +1,12 @@
-import { 
-  TrendingUp, 
-  Calendar, 
-  Sparkles, 
-  Info, 
-  Lock, 
-  Unlock, 
-  FileSpreadsheet, 
-  FileText 
+import {
+  TrendingUp,
+  Calendar,
+  Sparkles,
+  Info,
+  Lock,
+  Unlock,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react';
 import type { MonthlySummary } from '../types';
 

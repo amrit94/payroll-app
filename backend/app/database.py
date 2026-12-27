@@ -29,6 +29,19 @@ def ensure_schema_migrations():
     """Add new columns safely to existing tables when running without Alembic."""
     inspector = inspect(engine)
     table_names = set(inspector.get_table_names())
+    if "attendance_ledger" in table_names:
+        att_cols = {col["name"] for col in inspector.get_columns("attendance_ledger")}
+        if "hourly_rate" not in att_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE attendance_ledger ADD COLUMN hourly_rate FLOAT"))
+                conn.execute(
+                    text(
+                        "UPDATE attendance_ledger "
+                        "SET hourly_rate = (SELECT hourly_rate FROM employees WHERE employees.id = attendance_ledger.employee_id) "
+                        "WHERE hourly_rate IS NULL"
+                    )
+                )
+
     if "paddy_suppliers" in table_names:
         existing_cols = {col["name"] for col in inspector.get_columns("paddy_suppliers")}
         with engine.begin() as conn:

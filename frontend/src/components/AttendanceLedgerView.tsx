@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useState, useEffect } from 'react';
-import { Lock, Plus, X, ClipboardList } from 'lucide-react';
-import type { Attendance, CashAdvanceDetail } from '../types';
+import { Lock, Plus, X, ClipboardList, Pencil, Users } from 'lucide-react';
+import type { Attendance, CashAdvanceDetail, Employee } from '../types';
 
 interface HoursInputProps {
   initialValue: number | null;
@@ -111,6 +111,7 @@ interface AttendanceLedgerViewProps {
   setSelectedDate: (date: string) => void;
   isCycleLocked: boolean;
   loading: boolean;
+  employees: Employee[];
   attendance: Attendance[];
   advances: CashAdvanceDetail[];
   handleAttendanceChange: (employeeId: number, hours: string) => void;
@@ -119,6 +120,8 @@ interface AttendanceLedgerViewProps {
   handleQuickAddAdvance: (employeeId: number, amount: number) => Promise<boolean>;
   handleDeleteAdvance: (advId: number) => void;
   onOnboardEmployee: () => void;
+  onOpenMonthlySnapshot: () => void;
+  onEditEmployee: (emp: Employee) => void;
   onViewEmployeeLogs: (employeeId: number) => void;
 }
 
@@ -127,6 +130,7 @@ export default function AttendanceLedgerView({
   setSelectedDate,
   isCycleLocked,
   loading,
+  employees,
   attendance,
   advances,
   handleAttendanceChange,
@@ -135,8 +139,12 @@ export default function AttendanceLedgerView({
   handleQuickAddAdvance,
   handleDeleteAdvance,
   onOnboardEmployee,
+  onOpenMonthlySnapshot,
+  onEditEmployee,
   onViewEmployeeLogs,
 }: AttendanceLedgerViewProps) {
+  const [showInactive, setShowInactive] = useState<boolean>(false);
+  const inactiveEmployees = employees.filter((emp) => !emp.is_active);
   return (
     <div className="space-y-6 animate-slide-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -158,12 +166,37 @@ export default function AttendanceLedgerView({
           </div>
 
           <button
+            type="button"
+            onClick={onOpenMonthlySnapshot}
+            className="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-indigo-300 hover:text-white border border-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all duration-200 min-h-[44px]"
+          >
+            <Users className="h-4 w-4" />
+            <span>Report</span>
+          </button>
+
+          <button
             onClick={onOnboardEmployee}
             className="flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-xl transition-all duration-200 min-h-[44px]"
           >
             <Plus className="h-5 w-5" />
             <span>Onboard Employee</span>
           </button>
+
+          {inactiveEmployees.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowInactive((prev) => !prev)}
+              className={`flex items-center space-x-2 font-bold py-2.5 px-4 rounded-xl transition-all duration-200 min-h-[44px] border text-sm ${
+                showInactive
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30 hover:bg-rose-500/25'
+                  : 'bg-slate-900/60 text-slate-300 border-slate-700 hover:border-slate-500'
+              }`}
+              title="Toggle inactive employees list to edit or reactivate"
+            >
+              <Users className="h-4 w-4" />
+              <span>{showInactive ? 'Hide' : 'Show'} Inactive ({inactiveEmployees.length})</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -188,7 +221,7 @@ export default function AttendanceLedgerView({
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider w-48">Daily Base Wages</th>
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Extra Work Flat Bonuses</th>
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Cash Advance (₹)</th>
-                <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-center">Daily Logs</th>
+                <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -202,7 +235,8 @@ export default function AttendanceLedgerView({
                 </tr>
               ) : (
                 attendance.map((log) => {
-                  const wage = (log.hours_logged || 0) * log.employee.hourly_rate;
+                  const effectiveRate = log.hourly_rate ?? log.employee.hourly_rate;
+                  const wage = (log.hours_logged || 0) * effectiveRate;
                   const isPresent = log.status === 'Present';
                   const dayAdvances = advances.filter(
                     (adv) => adv.employee_id === log.employee.id && adv.date === selectedDate
@@ -217,7 +251,7 @@ export default function AttendanceLedgerView({
                       <td className="p-4 font-bold text-white">{log.employee.name}</td>
                       
                       {/* Rate */}
-                      <td className="p-4 text-sm text-indigo-300 font-semibold">₹{log.employee.hourly_rate.toFixed(2)}/hr</td>
+                      <td className="p-4 text-sm text-indigo-300 font-semibold">₹{effectiveRate.toFixed(2)}/hr</td>
                       
                       {/* Status Indicator */}
                       <td className="p-4">
@@ -318,17 +352,29 @@ export default function AttendanceLedgerView({
                         )}
                       </td>
 
-                      {/* Per-Employee Daily Logs */}
+                      {/* Actions: Edit Employee & Daily Logs */}
                       <td className="p-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => onViewEmployeeLogs(log.employee.id)}
-                          className="inline-flex items-center space-x-1.5 px-3 py-2 bg-[#1e293b] hover:bg-[#334155] text-indigo-300 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px]"
-                          title={`View monthly daily logs for ${log.employee.name}`}
-                        >
-                          <ClipboardList className="h-4 w-4" />
-                          <span>Logs</span>
-                        </button>
+                        <div className="inline-flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onEditEmployee(log.employee)}
+                            className="inline-flex items-center space-x-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px] border border-slate-700/70"
+                            title={`Edit details for ${log.employee.name}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onViewEmployeeLogs(log.employee.id)}
+                            className="inline-flex items-center space-x-1.5 px-3 py-2 bg-[#1e293b] hover:bg-[#334155] text-indigo-300 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px]"
+                            title={`View monthly daily logs for ${log.employee.name}`}
+                          >
+                            <ClipboardList className="h-4 w-4" />
+                            <span>Logs</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -338,6 +384,65 @@ export default function AttendanceLedgerView({
           </table>
         </div>
       </div>
+
+      {/* Inactive Employees Panel (for editing / reactivating) */}
+      {showInactive && inactiveEmployees.length > 0 && (
+        <div className="glass rounded-3xl overflow-hidden border border-rose-500/20">
+          <div className="p-4 px-6 border-b border-slate-800/80 bg-rose-950/10 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-rose-300">Inactive Employees</h3>
+              <p className="text-xs text-slate-400">Edit details or switch status back to Active to show them in the daily ledger.</p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-800 bg-[#0c101d]">
+                  <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Employee ID</th>
+                  <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Name</th>
+                  <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Base Rate</th>
+                  <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Status</th>
+                  <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {inactiveEmployees.map((emp) => (
+                  <tr key={emp.id} className="hover:bg-slate-900/30 transition-colors opacity-80">
+                    <td className="p-4 font-mono text-sm text-slate-300">{emp.employee_id}</td>
+                    <td className="p-4 font-bold text-white">{emp.name}</td>
+                    <td className="p-4 text-sm text-indigo-300 font-semibold">₹{emp.hourly_rate.toFixed(2)}/hr</td>
+                    <td className="p-4">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                        Inactive
+                      </span>
+                    </td>
+                    <td className="p-4 text-center">
+                      <div className="inline-flex items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onEditEmployee(emp)}
+                          className="inline-flex items-center space-x-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px] border border-slate-700/70"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onViewEmployeeLogs(emp.id)}
+                          className="inline-flex items-center space-x-1.5 px-3 py-2 bg-[#1e293b] hover:bg-[#334155] text-indigo-300 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px]"
+                        >
+                          <ClipboardList className="h-4 w-4" />
+                          <span>Logs</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

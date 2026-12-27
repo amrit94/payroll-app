@@ -1,5 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Award, Check, Download, FileSpreadsheet, FileText, X } from 'lucide-react';
+import axios from 'axios';
+import { API_BASE_URL } from '../config';
+import { getHashParam, setHashParams } from '../urlState';
 import type { Employee } from '../types';
 
 type SortField = 'date' | 'status' | 'net_pay';
@@ -13,6 +16,8 @@ interface EmployeeDailyLogsViewProps {
   setSelectedReportEmployeeId: (id: number | null) => void;
   reportLoading: boolean;
   employeeReport: any | null;
+  isCycleLocked: boolean;
+  handleSaveConsistencyBonus: (employeeId: number, amount: number, note?: string) => Promise<boolean>;
   handleExportEmployeeExcel: () => void;
   handleExportEmployeePdf: () => void;
   onBackToAttendance: () => void;
@@ -26,14 +31,103 @@ export default function EmployeeDailyLogsView({
   setSelectedReportEmployeeId,
   reportLoading,
   employeeReport,
+  isCycleLocked,
+  handleSaveConsistencyBonus,
   handleExportEmployeeExcel,
   handleExportEmployeePdf,
   onBackToAttendance,
 }: EmployeeDailyLogsViewProps) {
-  const [sortBy, setSortBy] = useState<SortField>('date');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
+  const [viewMode, setViewMode] = useState<'daily' | 'yearly'>(() => {
+    return getHashParam('mode') === 'yearly' ? 'yearly' : 'daily';
+  });
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    const parsed = Number(getHashParam('year'));
+    if (!Number.isNaN(parsed) && parsed >= 2000 && parsed <= 2100) return parsed;
+    return Number(selectedMonth.substring(0, 4)) || new Date().getFullYear();
+  });
+  const [yearlyReport, setYearlyReport] = useState<any | null>(null);
+  const [yearlyLoading, setYearlyLoading] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<SortField>(() => {
+    const param = getHashParam('sort');
+    return param === 'status' || param === 'net_pay' ? param : 'date';
+  });
+  const [sortOrder, setSortOrder] = useState<SortOrder>(() => {
+    return getHashParam('order') === 'desc' ? 'desc' : 'asc';
+  });
   const [showDownloadMenu, setShowDownloadMenu] = useState<boolean>(false);
+  const [bonusInput, setBonusInput] = useState<string>('');
+  const [savingBonus, setSavingBonus] = useState<boolean>(false);
   const downloadMenuRef = useRef<HTMLDivElement | null>(null);
+  const prevMonthRef = useRef<string>(selectedMonth);
+
+  useEffect(() => {
+    setHashParams({
+      mode: viewMode,
+      year: viewMode === 'yearly' ? selectedYear : null,
+      sort: sortBy,
+      order: sortOrder,
+    });
+  }, [viewMode, selectedYear, sortBy, sortOrder]);
+
+  useEffect(() => {
+    if (prevMonthRef.current === selectedMonth) return;
+    prevMonthRef.current = selectedMonth;
+    const yearFromMonth = Number(selectedMonth.substring(0, 4));
+    if (yearFromMonth && !Number.isNaN(yearFromMonth)) {
+      setSelectedYear(yearFromMonth);
+    }
+  }, [selectedMonth]);
+
+  useEffect(() => {
+    if (viewMode !== 'yearly' || !selectedReportEmployeeId) return;
+    let active = true;
+    const loadYearly = async () => {
+      setYearlyLoading(true);
+      try {
+        const res = await axios.get(`${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/yearly?year=${selectedYear}`);
+        if (active) setYearlyReport(res.data);
+      } catch {
+        if (active) setYearlyReport(null);
+      } finally {
+        if (active) setYearlyLoading(false);
+      }
+    };
+    loadYearly();
+    return () => { active = false; };
+  }, [viewMode, selectedReportEmployeeId, selectedYear]);
+
+  const now = new Date();
+  const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const hasMonthEnded = selectedMonth < currentYearMonth;
+
+  useEffect(() => {
+    if (employeeReport) {
+      setBonusInput(
+        employeeReport.consistency_bonus > 0
+          ? String(employeeReport.consistency_bonus)
+          : ''
+      );
+    } else {
+      setBonusInput('');
+    }
+  }, [employeeReport]);
+
+  const submitConsistencyBonus = async () => {
+    if (!selectedReportEmployeeId || savingBonus || isCycleLocked || !hasMonthEnded) return;
+    const numeric = bonusInput.trim() === '' ? 0 : Number(bonusInput);
+    if (Number.isNaN(numeric) || numeric < 0) return;
+    setSavingBonus(true);
+    await handleSaveConsistencyBonus(selectedReportEmployeeId, numeric);
+    setSavingBonus(false);
+  };
+
+  const clearConsistencyBonus = async () => {
+    if (!selectedReportEmployeeId || savingBonus || isCycleLocked || !hasMonthEnded) return;
+    setSavingBonus(true);
+    const ok = await handleSaveConsistencyBonus(selectedReportEmployeeId, 0);
+    setSavingBonus(false);
+    if (ok) setBonusInput('');
+  };
 
   useEffect(() => {
     if (!showDownloadMenu) return;
@@ -113,22 +207,60 @@ export default function EmployeeDailyLogsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Month Selection Control */}
-          <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
-            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2">Month:</label>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => {
-                if (e.target.value) setSelectedMonth(e.target.value);
-              }}
-              className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-            />
+          {/* Daily / 12 Months Toggle */}
+          <div className="inline-flex items-center bg-slate-900/60 p-1 rounded-2xl border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setViewMode('daily')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors min-h-[38px] ${
+                viewMode === 'daily'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Daily
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('yearly')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors min-h-[38px] ${
+                viewMode === 'yearly'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              12 Months
+            </button>
           </div>
+
+          {/* Month or Year Selection Control */}
+          {viewMode === 'daily' ? (
+            <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedMonth(e.target.value);
+                }}
+                className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+              />
+            </div>
+          ) : (
+            <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px] min-w-[100px]"
+              >
+                {[selectedYear - 2, selectedYear - 1, selectedYear, selectedYear + 1].map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Employee Selection Control */}
           <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
-            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2">Personnel:</label>
             <select
               value={selectedReportEmployeeId || ""}
               onChange={(e) => setSelectedReportEmployeeId(Number(e.target.value))}
@@ -219,7 +351,116 @@ export default function EmployeeDailyLogsView({
         </div>
       </div>
 
-      {reportLoading ? (
+      {viewMode === 'yearly' ? (
+        yearlyLoading ? (
+          <div className="glass p-12 text-center text-slate-400 rounded-3xl">
+            Loading 12-month breakdown for {selectedYear}...
+          </div>
+        ) : !yearlyReport ? (
+          <div className="glass p-12 text-center text-slate-400 rounded-3xl">
+            Please select an employee to view their 12-month breakdown.
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+              <div className="glass p-5 rounded-3xl">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Attendance ({yearlyReport.year})</span>
+                <div className="mt-2 space-y-1 font-mono text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Present</span>
+                    <span className="font-bold text-emerald-400">{yearlyReport.total_present_days}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Absent</span>
+                    <span className="font-bold text-rose-400">{yearlyReport.total_absent_days}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="glass p-5 rounded-3xl">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Total Hours</span>
+                <div className="text-2xl font-extrabold text-indigo-400 mt-1.5 font-mono">{yearlyReport.total_hours.toFixed(2)}</div>
+              </div>
+              <div className="glass p-5 rounded-3xl">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Base Pay</span>
+                <div className="text-2xl font-extrabold text-slate-200 mt-1.5 font-mono">₹{yearlyReport.total_base_pay.toFixed(2)}</div>
+              </div>
+              <div className="glass p-5 rounded-3xl">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Extra + Bonus</span>
+                <div className="text-2xl font-extrabold text-emerald-400 mt-1.5 font-mono">
+                  +₹{(yearlyReport.total_extra_work + yearlyReport.total_consistency_bonus).toFixed(2)}
+                </div>
+              </div>
+              <div className="glass p-5 rounded-3xl">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Advances</span>
+                <div className="text-2xl font-extrabold text-amber-400 mt-1.5 font-mono">-₹{yearlyReport.total_advances.toFixed(2)}</div>
+              </div>
+              <div className="glass p-5 rounded-3xl bg-indigo-900/15 border border-indigo-500/20">
+                <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Yearly Net Payout</span>
+                <div className="text-2xl font-extrabold text-white mt-1.5 font-mono">₹{yearlyReport.total_net_payout.toFixed(2)}</div>
+              </div>
+            </div>
+
+            <div className="glass rounded-3xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 bg-[#0c101d]">
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Month</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-center">Present</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-center">Absent</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Hours</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Base Pay</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Extra Work</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Consistency Bonus</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Advances</th>
+                      <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Net Payout</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80">
+                    {yearlyReport.months.map((m: any) => (
+                      <tr key={m.month} className="hover:bg-slate-900/30 transition-colors">
+                        <td className="p-4 font-bold text-white">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedMonth(m.month);
+                              setViewMode('daily');
+                            }}
+                            className="hover:text-indigo-400 hover:underline font-bold"
+                          >
+                            {m.month_label} {yearlyReport.year}
+                          </button>
+                        </td>
+                        <td className="p-4 text-center font-mono text-sm text-emerald-400">{m.present_days}</td>
+                        <td className="p-4 text-center font-mono text-sm text-rose-400">{m.absent_days}</td>
+                        <td className="p-4 text-sm text-slate-300 text-right font-mono">{m.total_hours.toFixed(2)}</td>
+                        <td className="p-4 text-sm text-slate-300 text-right font-mono">₹{m.base_pay.toFixed(2)}</td>
+                        <td className="p-4 text-sm text-emerald-400 text-right font-mono">+₹{m.extra_work.toFixed(2)}</td>
+                        <td className="p-4 text-sm text-cyan-300 text-right font-mono">
+                          {m.consistency_bonus > 0 ? `+₹${m.consistency_bonus.toFixed(2)}` : '₹0.00'}
+                        </td>
+                        <td className="p-4 text-sm text-amber-400 text-right font-mono">-₹{m.advances.toFixed(2)}</td>
+                        <td className="p-4 text-sm font-bold text-white text-right font-mono bg-indigo-500/5">₹{m.net_payout.toFixed(2)}</td>
+                      </tr>
+                    ))}
+                    <tr className="bg-slate-900/40 border-t-2 border-slate-800 font-bold">
+                      <td className="p-4 text-sm text-slate-400">TOTALS</td>
+                      <td className="p-4 text-center font-mono text-sm text-emerald-400">{yearlyReport.total_present_days}</td>
+                      <td className="p-4 text-center font-mono text-sm text-rose-400">{yearlyReport.total_absent_days}</td>
+                      <td className="p-4 text-sm text-slate-300 text-right font-mono">{yearlyReport.total_hours.toFixed(2)}</td>
+                      <td className="p-4 text-sm text-slate-300 text-right font-mono">₹{yearlyReport.total_base_pay.toFixed(2)}</td>
+                      <td className="p-4 text-sm text-emerald-400 text-right font-mono">+₹{yearlyReport.total_extra_work.toFixed(2)}</td>
+                      <td className="p-4 text-sm text-cyan-300 text-right font-mono">+₹{yearlyReport.total_consistency_bonus.toFixed(2)}</td>
+                      <td className="p-4 text-sm text-amber-400 text-right font-mono">-₹{yearlyReport.total_advances.toFixed(2)}</td>
+                      <td className="p-4 text-base text-indigo-300 text-right font-mono bg-indigo-600/10">₹{yearlyReport.total_net_payout.toFixed(2)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )
+      ) : reportLoading ? (
         <div className="glass p-12 text-center text-slate-400 rounded-3xl">
           Compiling day-by-day logs for the selected individual...
         </div>
@@ -230,19 +471,30 @@ export default function EmployeeDailyLogsView({
       ) : (
         <>
           {/* Individual statistics panels */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
+          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${hasMonthEnded ? 'lg:grid-cols-4 xl:grid-cols-7' : 'lg:grid-cols-6'} gap-4`}>
             <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Base Pay Rate</span>
-              <div className="text-2xl font-extrabold text-white mt-1.5 font-mono">
-                ₹{employeeReport.hourly_rate.toFixed(2)}/hr
-              </div>
-            </div>
-
-            <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Total Present</span>
-              <div className="text-2xl font-extrabold text-cyan-400 mt-1.5 font-mono">
-                {employeeReport.days.filter((day: any) => day.status === 'Present').length} Days
-              </div>
+              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Attendance (Days)</span>
+              {(() => {
+                const totalDays = employeeReport.days.length;
+                const presentDays = employeeReport.days.filter((day: any) => day.status === 'Present').length;
+                const absentDays = totalDays - presentDays;
+                return (
+                  <div className="mt-2 space-y-1 font-mono text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Present</span>
+                      <span className="font-bold text-emerald-400">{presentDays}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Absent</span>
+                      <span className="font-bold text-rose-400">{absentDays}</span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-800">
+                      <span className="text-slate-300 font-semibold">Total</span>
+                      <span className="font-extrabold text-white">{totalDays}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="glass p-5 rounded-3xl relative overflow-hidden">
@@ -265,6 +517,65 @@ export default function EmployeeDailyLogsView({
                 +₹{employeeReport.total_extra_work.toFixed(2)}
               </div>
             </div>
+
+            {hasMonthEnded && (
+              <div className="glass p-5 rounded-3xl relative overflow-hidden border border-cyan-500/20">
+                <span className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1">
+                  <Award className="h-3 w-3" />
+                  <span>Consistency Bonus</span>
+                </span>
+                {isCycleLocked ? (
+                  <div className="text-2xl font-extrabold text-cyan-300 mt-1.5 font-mono">
+                    +₹{Number(employeeReport.consistency_bonus || 0).toFixed(2)}
+                  </div>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-cyan-400 font-bold text-sm pointer-events-none">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={bonusInput}
+                        onChange={(e) => setBonusInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            submitConsistencyBonus();
+                          }
+                        }}
+                        disabled={savingBonus}
+                        placeholder="0"
+                        className="w-full bg-[#0b0f1a] border border-slate-700 text-cyan-200 rounded-xl pl-6 pr-2.5 py-2 text-base font-bold font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500 min-h-[40px]"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={submitConsistencyBonus}
+                        disabled={savingBonus}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-bold transition-colors min-h-[34px]"
+                        title="Save consistency bonus"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>{savingBonus ? 'Saving' : 'Save'}</span>
+                      </button>
+                      {employeeReport.consistency_bonus > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearConsistencyBonus}
+                          disabled={savingBonus}
+                          className="inline-flex items-center justify-center p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-50 text-rose-300 border border-rose-500/30 transition-colors min-h-[34px] min-w-[34px]"
+                          title="Remove consistency bonus"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="glass p-5 rounded-3xl relative overflow-hidden">
               <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Cash Advances</span>

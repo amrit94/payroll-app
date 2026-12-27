@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import { API_BASE_URL } from './config';
+import { getHashParam, setHashParams } from './urlState';
 // Import Types
 import type { Employee, Attendance, CashAdvanceDetail, MonthlySummary, ActivityLog } from './types';
 
@@ -10,12 +11,14 @@ import LoginView from './components/LoginView';
 import Sidebar from './components/Sidebar';
 import DashboardView from './components/DashboardView';
 import AttendanceLedgerView from './components/AttendanceLedgerView';
-import MonthlySummaryView from './components/MonthlySummaryView';
+import MonthlySnapshotView from './components/MonthlySnapshotView';
 import EmployeeDailyLogsView from './components/EmployeeDailyLogsView';
 import PaddyVendorsView from './components/PaddyVendorsView';
+import DocsView from './components/DocsView';
 import ActivitySidebar from './components/ActivitySidebar';
 import { 
   AddEmployeeModal, 
+  EditEmployeeModal,
   AddExtraWorkModal
 } from './components/Modals';
 export default function App() {
@@ -63,16 +66,16 @@ export default function App() {
   };
 
   // Navigation & Date contexts
-  const getTabFromHash = (): 'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' => {
+  const getTabFromHash = (): 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs' => {
     const hash = window.location.hash.replace('#/', '');
     const cleanTab = hash.split('?')[0];
-    if (['dashboard', 'attendance', 'reports', 'emp_reports', 'paddy_vendors', 'paddy_compare'].includes(cleanTab)) {
+    if (['dashboard', 'attendance', 'monthly_snapshot', 'emp_reports', 'paddy_vendors', 'paddy_compare', 'docs'].includes(cleanTab)) {
       return cleanTab as any;
     }
     return 'dashboard';
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'attendance' | 'reports' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare'>(getTabFromHash());
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs'>(getTabFromHash());
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -91,35 +94,71 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().substring(0, 7)); // YYYY-MM
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().substring(0, 10)); // YYYY-MM-DD
+  const [selectedMonth, setSelectedMonthState] = useState<string>(() => {
+    const monthParam = getHashParam('month');
+    if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) return monthParam;
+    const dateParam = getHashParam('date');
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) return dateParam.substring(0, 7);
+    return new Date().toISOString().substring(0, 7);
+  }); // YYYY-MM
+
+  const [selectedDate, setSelectedDateState] = useState<string>(() => {
+    const dateParam = getHashParam('date');
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) return dateParam;
+    const monthParam = getHashParam('month');
+    const today = new Date().toISOString().substring(0, 10);
+    if (monthParam && /^\d{4}-\d{2}$/.test(monthParam) && today.substring(0, 7) !== monthParam) {
+      const day = parseInt(today.substring(8, 10), 10);
+      const [yearStr, monthStr] = monthParam.split('-');
+      const lastDay = new Date(parseInt(yearStr, 10), parseInt(monthStr, 10), 0).getDate();
+      return `${monthParam}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+    }
+    return today;
+  }); // YYYY-MM-DD
+
   const [isCycleLocked, setIsCycleLocked] = useState<boolean>(false);
 
-  // Sync selectedDate when selectedMonth changes
-  useEffect(() => {
-    const currentYearMonth = selectedDate.substring(0, 7);
-    if (currentYearMonth !== selectedMonth) {
-      const day = parseInt(selectedDate.substring(8, 10), 10);
-      const [yearStr, monthStr] = selectedMonth.split('-');
-      const year = parseInt(yearStr, 10);
-      const month = parseInt(monthStr, 10);
-      const lastDayOfNewMonth = new Date(year, month, 0).getDate();
-      const newDay = Math.min(day, lastDayOfNewMonth);
-      const newDayStr = String(newDay).padStart(2, '0');
-      setSelectedDate(`${selectedMonth}-${newDayStr}`);
-    }
-  }, [selectedMonth]);
+  const setSelectedMonth = (nextMonth: string) => {
+    if (!nextMonth || !/^\d{4}-\d{2}$/.test(nextMonth)) return;
+    setSelectedMonthState(nextMonth);
+    setSelectedDateState((prevDate) => {
+      if (prevDate.substring(0, 7) === nextMonth) return prevDate;
+      const day = parseInt(prevDate.substring(8, 10), 10);
+      const [yearStr, monthStr] = nextMonth.split('-');
+      const lastDay = new Date(parseInt(yearStr, 10), parseInt(monthStr, 10), 0).getDate();
+      return `${nextMonth}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+    });
+  };
 
-  // Sync selectedMonth when selectedDate changes
+  const setSelectedDate = (nextDate: string) => {
+    if (!nextDate || !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return;
+    setSelectedDateState(nextDate);
+    const nextMonth = nextDate.substring(0, 7);
+    setSelectedMonthState((prevMonth) => (prevMonth === nextMonth ? prevMonth : nextMonth));
+  };
+
   useEffect(() => {
-    const currentYearMonth = selectedDate.substring(0, 7);
-    if (currentYearMonth !== selectedMonth) {
-      setSelectedMonth(currentYearMonth);
+    if (activeTab === 'attendance') {
+      setHashParams({ date: selectedDate, month: null });
+    } else if (activeTab === 'emp_reports' || activeTab === 'monthly_snapshot' || activeTab === 'dashboard') {
+      setHashParams({ month: selectedMonth, date: null });
     }
-  }, [selectedDate]);
+  }, [activeTab, selectedMonth, selectedDate]);
 
   // Employee Daily report states
-  const [selectedReportEmployeeId, setSelectedReportEmployeeId] = useState<number | null>(null);
+  const [selectedReportEmployeeId, setSelectedReportEmployeeId] = useState<number | null>(() => {
+    const param = getHashParam('emp');
+    const parsed = param ? Number(param) : NaN;
+    return !Number.isNaN(parsed) && parsed > 0 ? parsed : null;
+  });
+
+  useEffect(() => {
+    if (activeTab === 'emp_reports' && selectedReportEmployeeId !== null) {
+      setHashParams({ emp: selectedReportEmployeeId });
+    } else if (activeTab !== 'emp_reports') {
+      setHashParams({ emp: null, mode: null, year: null, sort: null, order: null });
+    }
+  }, [activeTab, selectedReportEmployeeId]);
   const [employeeReport, setEmployeeReport] = useState<any | null>(null);
   const [reportLoading, setReportLoading] = useState<boolean>(false);
 
@@ -131,11 +170,15 @@ export default function App() {
 
   // Modal / Input States
   const [showAddEmpModal, setShowAddEmpModal] = useState<boolean>(false);
+  const [showEditEmpModal, setShowEditEmpModal] = useState<boolean>(false);
+  const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
   
   const [newEmpName, setNewEmpName] = useState('');
   const [newEmpId, setNewEmpId] = useState('');
   const [newEmpRate, setNewEmpRate] = useState<number>(20.00);
   const [newEmpStatus, setNewEmpStatus] = useState<boolean>(true);
+  const [editConsistencyBonus, setEditConsistencyBonus] = useState<string>('');
+  const [initialConsistencyBonus, setInitialConsistencyBonus] = useState<number>(0);
 
   // Extra work allocation modal
   const [showExtraWorkModal, setShowExtraWorkModal] = useState<boolean>(false);
@@ -181,7 +224,7 @@ export default function App() {
   }, [selectedDate, activeTab]);
 
   useEffect(() => {
-    if (activeTab === 'reports' || activeTab === 'dashboard') {
+    if (activeTab === 'dashboard' || activeTab === 'monthly_snapshot') {
       fetchSummary(selectedMonth);
     }
     fetchCycleLock(selectedMonth);
@@ -194,7 +237,9 @@ export default function App() {
   }, [activeTab, selectedReportEmployeeId, selectedMonth]);
 
   useEffect(() => {
-    if (employees.length > 0 && selectedReportEmployeeId === null) {
+    if (employees.length === 0) return;
+    const savedExists = selectedReportEmployeeId !== null && employees.some((e) => e.id === selectedReportEmployeeId);
+    if (!savedExists) {
       setSelectedReportEmployeeId(employees[0].id);
     }
   }, [employees, selectedReportEmployeeId]);
@@ -312,21 +357,33 @@ export default function App() {
     }
   };
 
+  const getNextEmployeeIdPreview = (): string => {
+    let maxNum = 0;
+    for (const emp of employees) {
+      const match = (emp.employee_id || '').match(/(\d+)$/);
+      if (match) {
+        maxNum = Math.max(maxNum, parseInt(match[1], 10));
+      }
+      maxNum = Math.max(maxNum, emp.id);
+    }
+    return `EMP${String(maxNum + 1).padStart(3, '0')}`;
+  };
+
   const handleAddEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmpId.trim() || !newEmpName.trim()) {
-      showToast("All fields are required to register an employee", true);
+    if (!newEmpName.trim()) {
+      showToast("Employee name is required to register an employee", true);
       return;
     }
     try {
-      await axios.post(`${API_BASE_URL}/api/employees`, {
-        employee_id: newEmpId,
+      const res = await axios.post(`${API_BASE_URL}/api/employees`, {
         name: newEmpName,
         hourly_rate: Number(newEmpRate),
         is_active: newEmpStatus
       });
-      showToast("New employee successfully onboarded");
-      addMutationLog(`Onboarded employee '${newEmpName}' (${newEmpId}) with hourly rate ₹${newEmpRate.toFixed(2)}`, 'CREATE', 'Employee');
+      const createdId = res.data?.employee_id || newEmpId;
+      showToast(`New employee successfully onboarded (${createdId})`);
+      addMutationLog(`Onboarded employee '${newEmpName}' (${createdId}) with hourly rate ₹${newEmpRate.toFixed(2)}`, 'CREATE', 'Employee');
       setShowAddEmpModal(false);
       // Reset state
       setNewEmpId('');
@@ -341,6 +398,76 @@ export default function App() {
       const errMsg = err.response?.data?.detail || "Error onboarding employee";
       showToast(errMsg, true);
       addMutationLog(`Failed to onboard employee '${newEmpName}': ${errMsg}`, 'ERROR', 'Employee');
+    }
+  };
+
+  const handleOpenEditEmployee = async (emp: Employee) => {
+    setEditingEmp(emp);
+    setNewEmpName(emp.name);
+    setNewEmpRate(emp.hourly_rate);
+    setNewEmpStatus(emp.is_active);
+    setEditConsistencyBonus('');
+    setInitialConsistencyBonus(0);
+    setShowEditEmpModal(true);
+
+    try {
+      const res = await axios.get(`${API_BASE_URL}/api/employees/${emp.id}/attendance?month=${selectedMonth}`);
+      const existingBonus = Number(res.data?.consistency_bonus || 0);
+      setInitialConsistencyBonus(existingBonus);
+      setEditConsistencyBonus(existingBonus > 0 ? String(existingBonus) : '');
+    } catch (err) {
+      console.error('Failed to load employee consistency bonus', err);
+    }
+  };
+
+  const handleUpdateEmployee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEmp || !newEmpName.trim()) {
+      showToast("Employee name is required", true);
+      return;
+    }
+    try {
+      await axios.put(`${API_BASE_URL}/api/employees/${editingEmp.id}`, {
+        name: newEmpName,
+        hourly_rate: Number(newEmpRate),
+        is_active: newEmpStatus,
+      });
+
+      const parsedBonus = editConsistencyBonus.trim() === '' ? 0 : Number(editConsistencyBonus);
+      if (!isCycleLocked && !Number.isNaN(parsedBonus) && parsedBonus >= 0 && parsedBonus !== initialConsistencyBonus) {
+        await axios.post(`${API_BASE_URL}/api/reports/consistency-bonus`, {
+          employee_id: editingEmp.id,
+          month: selectedMonth,
+          amount: parsedBonus,
+        });
+        addMutationLog(
+          parsedBonus > 0
+            ? `Set consistency bonus ₹${parsedBonus.toFixed(2)} for '${newEmpName}' (${selectedMonth})`
+            : `Removed consistency bonus for '${newEmpName}' (${selectedMonth})`,
+          parsedBonus > 0 ? 'UPDATE' : 'DELETE',
+          'Consistency Bonus'
+        );
+      }
+
+      showToast("Employee details updated successfully");
+      addMutationLog(
+        `Updated employee '${newEmpName}' (${editingEmp.employee_id}) — ₹${Number(newEmpRate).toFixed(2)}/hr, ${newEmpStatus ? 'Active' : 'Inactive'}`,
+        'UPDATE',
+        'Employee'
+      );
+      setShowEditEmpModal(false);
+      setEditingEmp(null);
+      await fetchEmployees();
+      if (activeTab === 'attendance') {
+        await fetchAttendance(selectedDate);
+      }
+      if (activeTab === 'emp_reports' && selectedReportEmployeeId === editingEmp.id) {
+        await fetchEmployeeReport(editingEmp.id, selectedMonth);
+      }
+    } catch (err: any) {
+      const errMsg = err.response?.data?.detail || "Error updating employee details";
+      showToast(errMsg, true);
+      addMutationLog(`Failed to update employee '${editingEmp.name}': ${errMsg}`, 'ERROR', 'Employee');
     }
   };
 
@@ -462,6 +589,47 @@ export default function App() {
     }
   };
 
+  const handleSaveConsistencyBonus = async (
+    employeeId: number,
+    amount: number,
+    note?: string
+  ): Promise<boolean> => {
+    try {
+      await axios.post(`${API_BASE_URL}/api/reports/consistency-bonus`, {
+        employee_id: employeeId,
+        month: selectedMonth,
+        amount: Number(amount),
+        note: note?.trim() || undefined,
+      });
+      showToast(
+        amount > 0
+          ? "Consistency bonus saved."
+          : "Consistency bonus removed."
+      );
+      const emp = employees.find((e) => e.id === employeeId);
+      const empName = emp ? emp.name : `ID ${employeeId}`;
+      addMutationLog(
+        amount > 0
+          ? `Set consistency bonus ₹${Number(amount).toFixed(2)} for ${empName} (${selectedMonth})`
+          : `Removed consistency bonus for ${empName} (${selectedMonth})`,
+        amount > 0 ? 'UPDATE' : 'DELETE',
+        'Consistency Bonus'
+      );
+      await fetchEmployeeReport(employeeId, selectedMonth);
+      return true;
+    } catch (err: any) {
+      const errMsg =
+        err.response?.data?.detail || "Failed to save consistency bonus.";
+      showToast(errMsg, true);
+      addMutationLog(
+        `Failed to update consistency bonus: ${errMsg}`,
+        'ERROR',
+        'Consistency Bonus'
+      );
+      return false;
+    }
+  };
+
   const handleLockCycle = async () => {
     if (window.confirm(`CRITICAL CONFIRMATION:\n\nAre you sure you want to lock the payroll cycle for '${selectedMonth}'?\n\nThis is an IMMUTABLE action. All work logs, rates, extra tags, and advance values in this month will lock into read-only records. This prevents any further modifications.`)) {
       try {
@@ -570,6 +738,7 @@ export default function App() {
             setSelectedDate={setSelectedDate}
             isCycleLocked={isCycleLocked}
             loading={loading}
+            employees={employees}
             attendance={attendance}
             advances={advances}
             handleAttendanceChange={handleAttendanceChange}
@@ -578,12 +747,14 @@ export default function App() {
             handleQuickAddAdvance={handleQuickAddAdvance}
             handleDeleteAdvance={handleDeleteAdvance}
             onOnboardEmployee={() => {
-              setNewEmpId('');
+              setNewEmpId(getNextEmployeeIdPreview());
               setNewEmpName('');
               setNewEmpRate(20.00);
               setNewEmpStatus(true);
               setShowAddEmpModal(true);
             }}
+            onOpenMonthlySnapshot={() => setActiveTab('monthly_snapshot')}
+            onEditEmployee={handleOpenEditEmployee}
             onViewEmployeeLogs={(empId) => {
               setSelectedReportEmployeeId(empId);
               setActiveTab('emp_reports');
@@ -591,22 +762,23 @@ export default function App() {
           />
         )}
 
-        {/* 3. LOCK & EXPORTS (MONTHLY COMPENSATION AGGREGATION) */}
-        {activeTab === 'reports' && (
-          <MonthlySummaryView 
+        {/* 2.5 MONTHLY SNAPSHOT (ALL EMPLOYEES) */}
+        {activeTab === 'monthly_snapshot' && (
+          <MonthlySnapshotView
             selectedMonth={selectedMonth}
+            setSelectedMonth={setSelectedMonth}
             summary={summary}
             isCycleLocked={isCycleLocked}
             loading={loading}
-            handleLockCycle={handleLockCycle}
-            handleExportExcel={handleExportExcel}
-            handleExportPdf={handleExportPdf}
-            setSelectedReportEmployeeId={setSelectedReportEmployeeId}
-            setActiveTab={setActiveTab}
+            onViewEmployeeLogs={(empId) => {
+              setSelectedReportEmployeeId(empId);
+              setActiveTab('emp_reports');
+            }}
+            onBackToAttendance={() => setActiveTab('attendance')}
           />
         )}
 
-        {/* 6. EMPLOYEE MONTHLY DRILL-DOWN REPORT */}
+        {/* 3. EMPLOYEE MONTHLY DRILL-DOWN REPORT */}
         {activeTab === 'emp_reports' && (
           <EmployeeDailyLogsView 
             employees={employees}
@@ -616,6 +788,8 @@ export default function App() {
             setSelectedReportEmployeeId={setSelectedReportEmployeeId}
             reportLoading={reportLoading}
             employeeReport={employeeReport}
+            isCycleLocked={isCycleLocked}
+            handleSaveConsistencyBonus={handleSaveConsistencyBonus}
             handleExportEmployeeExcel={handleExportEmployeeExcel}
             handleExportEmployeePdf={handleExportEmployeePdf}
             onBackToAttendance={() => setActiveTab('attendance')}
@@ -632,6 +806,9 @@ export default function App() {
           />
         )}
 
+        {/* 8. FRONTEND-ONLY SYSTEM DOCS */}
+        {activeTab === 'docs' && <DocsView />}
+
       </main>
 
       {/* RIGHT AUDIT SIDEBAR */}
@@ -647,7 +824,6 @@ export default function App() {
         show={showAddEmpModal}
         onClose={() => setShowAddEmpModal(false)}
         newEmpId={newEmpId}
-        setNewEmpId={setNewEmpId}
         newEmpName={newEmpName}
         setNewEmpName={setNewEmpName}
         newEmpRate={newEmpRate}
@@ -657,7 +833,29 @@ export default function App() {
         onSubmit={handleAddEmployee}
       />
 
-      {/* 2. Add Extra Work Tag Modal */}
+      {/* 2. Edit Employee Modal */}
+      <EditEmployeeModal
+        show={showEditEmpModal}
+        onClose={() => {
+          setShowEditEmpModal(false);
+          setEditingEmp(null);
+          setEditConsistencyBonus('');
+        }}
+        currentEmp={editingEmp}
+        newEmpName={newEmpName}
+        setNewEmpName={setNewEmpName}
+        newEmpRate={newEmpRate}
+        setNewEmpRate={setNewEmpRate}
+        newEmpStatus={newEmpStatus}
+        setNewEmpStatus={setNewEmpStatus}
+        selectedMonth={selectedMonth}
+        isCycleLocked={isCycleLocked}
+        consistencyBonus={editConsistencyBonus}
+        setConsistencyBonus={setEditConsistencyBonus}
+        onSubmit={handleUpdateEmployee}
+      />
+
+      {/* 3. Add Extra Work Tag Modal */}
       <AddExtraWorkModal 
         show={showExtraWorkModal}
         onClose={() => setShowExtraWorkModal(false)}

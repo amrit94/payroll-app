@@ -9,8 +9,11 @@ class EmployeeBase(BaseModel):
     hourly_rate: float = Field(..., ge=0, description="Base pay hourly rate")
     is_active: bool = Field(True, description="Operational status of the employee")
 
-class EmployeeCreate(EmployeeBase):
-    pass
+class EmployeeCreate(BaseModel):
+    employee_id: Optional[str] = Field(None, description="Auto-generated if omitted")
+    name: str = Field(..., description="Full Name of the employee")
+    hourly_rate: float = Field(..., ge=0, description="Base pay hourly rate")
+    is_active: bool = Field(True, description="Operational status of the employee")
 
 class EmployeeUpdate(BaseModel):
     name: Optional[str] = None
@@ -54,6 +57,7 @@ class AttendanceUpdate(BaseModel):
 
 class AttendanceOut(AttendanceBase):
     id: int
+    hourly_rate: Optional[float] = None
     status: str
     created_at: datetime
 
@@ -105,11 +109,33 @@ class PayrollCycleOut(PayrollCycleBase):
     class Config:
         from_attributes = True
 
+# Consistency Bonus Schemas
+class ConsistencyBonusUpsert(BaseModel):
+    employee_id: int
+    month: str = Field(..., description="Format YYYY-MM")
+    amount: float = Field(..., ge=0, description="Custom end-of-month consistency bonus amount")
+    note: Optional[str] = None
+
+class ConsistencyBonusOut(BaseModel):
+    id: int
+    employee_id: int
+    month: str
+    amount: float
+    note: Optional[str] = None
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
 # Monthly Summary schemas
 class MonthlySummaryItem(BaseModel):
     employee_db_id: int
     employee_id: str
     name: str
+    present_days: int
+    consistency_bonus_eligible: bool
+    consistency_bonus: float
+    consistency_bonus_note: Optional[str] = None
     aggregate_hours: float
     base_pay_subtotal: float
     aggregated_extra_work: float
@@ -124,6 +150,7 @@ class MonthlySummaryResponse(BaseModel):
     total_hours: float
     total_base_pay: float
     total_extra_work: float
+    total_consistency_bonus: float
     total_advances: float
     total_net_payout: float
 
@@ -156,9 +183,42 @@ class EmployeeMonthlyReportResponse(BaseModel):
     hourly_rate: float
     month: str
     days: List[EmployeeMonthlyReportDay]
+    present_days: int
+    consistency_bonus_eligible: bool
+    consistency_bonus: float
+    consistency_bonus_note: Optional[str] = None
     total_hours: float
     total_base_pay: float
     total_extra_work: float
+    total_advances: float
+    total_net_payout: float
+
+
+class EmployeeYearlyMonthRow(BaseModel):
+    month: str
+    month_label: str
+    present_days: int
+    absent_days: int
+    total_days: int
+    total_hours: float
+    base_pay: float
+    extra_work: float
+    consistency_bonus: float
+    advances: float
+    net_payout: float
+
+
+class EmployeeYearlyReportResponse(BaseModel):
+    employee_id: str
+    name: str
+    year: int
+    months: List[EmployeeYearlyMonthRow]
+    total_present_days: int
+    total_absent_days: int
+    total_hours: float
+    total_base_pay: float
+    total_extra_work: float
+    total_consistency_bonus: float
     total_advances: float
     total_net_payout: float
 

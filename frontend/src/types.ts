@@ -20,6 +20,7 @@ export interface Attendance {
   employee_id: number;
   date: string;
   hours_logged: number | null;
+  hourly_rate?: number | null;
   status: string;
   employee: Employee;
   extra_work: ExtraWork[];
@@ -38,6 +39,10 @@ export interface MonthlySummaryItem {
   employee_db_id: number;
   employee_id: string;
   name: string;
+  present_days: number;
+  consistency_bonus_eligible: boolean;
+  consistency_bonus: number;
+  consistency_bonus_note?: string | null;
   aggregate_hours: number;
   base_pay_subtotal: number;
   aggregated_extra_work: number;
@@ -53,6 +58,7 @@ export interface MonthlySummary {
   total_hours: number;
   total_base_pay: number;
   total_extra_work: number;
+  total_consistency_bonus: number;
   total_advances: number;
   total_net_payout: number;
 }
@@ -61,7 +67,7 @@ export interface ActivityLog {
   id: string;
   timestamp: string;
   action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOCK' | 'ERROR';
-  entity: 'Employee' | 'Attendance' | 'Cash Advance' | 'Cycle' | 'Supplier' | 'Delivery';
+  entity: 'Employee' | 'Attendance' | 'Cash Advance' | 'Cycle' | 'Supplier' | 'Delivery' | 'Consistency Bonus';
   message: string;
 }
 

@@ -24,9 +24,26 @@ def get_employees(db: Session, skip: int = 0, limit: int = 100, active_only: boo
         query = query.filter(models.Employee.is_active == True)
     return query.offset(skip).limit(limit).all()
 
+def generate_next_employee_id(db: Session) -> str:
+    import re
+    existing_ids = [row[0] for row in db.query(models.Employee.employee_id).all()]
+    max_num = 0
+    for eid in existing_ids:
+        match = re.search(r"(\d+)$", eid or "")
+        if match:
+            max_num = max(max_num, int(match.group(1)))
+    max_db_row = db.query(models.Employee.id).order_by(models.Employee.id.desc()).first()
+    next_val = max(max_num, max_db_row[0] if max_db_row else 0) + 1
+    candidate = f"EMP{next_val:03d}"
+    while get_employee_by_uuid(db, candidate):
+        next_val += 1
+        candidate = f"EMP{next_val:03d}"
+    return candidate
+
 def create_employee(db: Session, employee: schemas.EmployeeCreate):
+    emp_id = (employee.employee_id or "").strip().upper() or generate_next_employee_id(db)
     db_employee = models.Employee(
-        employee_id=employee.employee_id,
+        employee_id=emp_id,
         name=employee.name,
         hourly_rate=employee.hourly_rate,
         is_active=employee.is_active
@@ -34,7 +51,7 @@ def create_employee(db: Session, employee: schemas.EmployeeCreate):
     db.add(db_employee)
     db.commit()
     db.refresh(db_employee)
-    create_audit_log(db, "CREATE", "Employee", f"Onboarded employee '{employee.name}' ({employee.employee_id}) with rate ₹{employee.hourly_rate:.2f}/hr")
+    create_audit_log(db, "CREATE", "Employee", f"Onboarded employee '{employee.name}' ({emp_id}) with rate ₹{employee.hourly_rate:.2f}/hr")
     return db_employee
 
 def update_employee(db: Session, employee_id: int, employee: schemas.EmployeeUpdate):
@@ -101,15 +118,18 @@ def log_attendance(db: Session, attendance: schemas.AttendanceCreate):
         old_msg = "Absent"
 
     if db_attendance:
-        # Update existing
+        # Update existing (preserve snapshotted hourly_rate if already recorded)
         db_attendance.hours_logged = hours_to_log
         db_attendance.status = status_str
+        if db_attendance.hourly_rate is None:
+            db_attendance.hourly_rate = db_employee.hourly_rate
     else:
-        # Create new
+        # Create new with rate snapshot
         db_attendance = models.AttendanceLedger(
             employee_id=attendance.employee_id,
             date=attendance.date,
             hours_logged=hours_to_log,
+            hourly_rate=db_employee.hourly_rate,
             status=status_str
         )
         db.add(db_attendance)
@@ -260,29 +280,129 @@ def create_or_lock_payroll_cycle(db: Session, month_str: str):
     create_audit_log(db, "LOCK", "Cycle", f"Locked payroll cycle for month '{month_str}'. Historical sheets are now immutable.")
     return cycle
 
-def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryResponse:
-    # Ensure month format is YYYY-MM
+CONSISTENCY_BONUS_MIN_DAYS = 28
+
+def get_month_bounds(month_str: str):
+    """Parse YYYY-MM into (start_date, end_date_exclusive)."""
     try:
         year, month = map(int, month_str.split("-"))
+        start_date = date(year, month, 1)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid month format. Expected YYYY-MM")
-    
-    start_date = date(year, month, 1)
     if month == 12:
         end_date = date(year + 1, 1, 1)
     else:
         end_date = date(year, month + 1, 1)
+    return start_date, end_date
+
+def count_employee_present_days(db: Session, employee_id: int, month_str: str) -> int:
+    start_date, end_date = get_month_bounds(month_str)
+    return (
+        db.query(models.AttendanceLedger)
+        .filter(
+            models.AttendanceLedger.employee_id == employee_id,
+            models.AttendanceLedger.date >= start_date,
+            models.AttendanceLedger.date < end_date,
+            models.AttendanceLedger.status == "Present",
+            models.AttendanceLedger.hours_logged > 0,
+        )
+        .count()
+    )
+
+def upsert_consistency_bonus(db: Session, payload: schemas.ConsistencyBonusUpsert):
+    start_date, _ = get_month_bounds(payload.month)
+    if check_cycle_locked(db, start_date):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Payroll cycle for {payload.month} is locked. Modifications are disabled."
+        )
+
+    db_employee = get_employee(db, payload.employee_id)
+    if not db_employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    present_days = count_employee_present_days(db, payload.employee_id, payload.month)
+
+    existing = (
+        db.query(models.ConsistencyBonus)
+        .filter(
+            models.ConsistencyBonus.employee_id == payload.employee_id,
+            models.ConsistencyBonus.month == payload.month,
+        )
+        .first()
+    )
+
+    clean_note = payload.note.strip() if payload.note and payload.note.strip() else None
+
+    if payload.amount == 0:
+        if existing:
+            old_amount = existing.amount
+            db.delete(existing)
+            db.commit()
+            create_audit_log(
+                db,
+                "DELETE",
+                "Consistency Bonus",
+                f"Removed consistency bonus (₹{old_amount:.2f}) for '{db_employee.name}' ({db_employee.employee_id}) for {payload.month}",
+            )
+        return {
+            "employee_id": payload.employee_id,
+            "month": payload.month,
+            "amount": 0.0,
+            "note": None,
+        }
+
+    if existing:
+        old_amount = existing.amount
+        existing.amount = payload.amount
+        existing.note = clean_note
+        existing.updated_at = datetime.utcnow()
+        db.commit()
+        db.refresh(existing)
+        create_audit_log(
+            db,
+            "UPDATE",
+            "Consistency Bonus",
+            f"Updated consistency bonus for '{db_employee.name}' ({db_employee.employee_id}) in {payload.month}: ₹{old_amount:.2f} -> ₹{payload.amount:.2f}",
+        )
+        return existing
+
+    bonus = models.ConsistencyBonus(
+        employee_id=payload.employee_id,
+        month=payload.month,
+        amount=payload.amount,
+        note=clean_note,
+    )
+    db.add(bonus)
+    db.commit()
+    db.refresh(bonus)
+    create_audit_log(
+        db,
+        "CREATE",
+        "Consistency Bonus",
+        f"Added consistency bonus (+₹{payload.amount:.2f}) for '{db_employee.name}' ({db_employee.employee_id}) in {payload.month} ({present_days} present days)",
+    )
+    return bonus
+
+def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryResponse:
+    # Ensure month format is YYYY-MM
+    start_date, end_date = get_month_bounds(month_str)
         
     cycle = get_payroll_cycle(db, month_str)
     is_locked = cycle.is_locked if cycle else False
 
     # Get all employees
     employees = db.query(models.Employee).all()
+
+    # Load consistency bonuses for this month
+    bonuses = db.query(models.ConsistencyBonus).filter(models.ConsistencyBonus.month == month_str).all()
+    bonus_map = {b.employee_id: b for b in bonuses}
     
     items = []
     total_hours = 0.0
     total_base_pay = 0.0
     total_extra_work = 0.0
+    total_consistency_bonus = 0.0
     total_advances = 0.0
     total_net_payout = 0.0
 
@@ -297,16 +417,24 @@ def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryRe
         emp_hours = 0.0
         emp_base_pay = 0.0
         emp_extra_work = 0.0
+        emp_present_days = 0
 
         for att in attendance_records:
             if att.status == "Present" and att.hours_logged:
+                emp_present_days += 1
                 emp_hours += att.hours_logged
-                # Daily Base Wage Earnings = Hours * Employee Base Rate (Requirement 3.2.3)
-                emp_base_pay += att.hours_logged * emp.hourly_rate
+                # Use snapshotted rate so future rate changes never affect past/locked months
+                effective_rate = att.hourly_rate if att.hourly_rate is not None else emp.hourly_rate
+                emp_base_pay += att.hours_logged * effective_rate
                 
                 # Fetch extra work for this day
                 extra_items = db.query(models.ExtraWork).filter(models.ExtraWork.attendance_id == att.id).all()
                 emp_extra_work += sum(item.amount for item in extra_items)
+
+        is_bonus_eligible = True
+        bonus_rec = bonus_map.get(emp.id)
+        emp_consistency_bonus = bonus_rec.amount if bonus_rec else 0.0
+        emp_consistency_bonus_note = bonus_rec.note if bonus_rec else None
 
         # Fetch cash advances for this month
         advances = db.query(models.CashAdvance).filter(
@@ -316,13 +444,17 @@ def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryRe
         ).all()
         emp_advances = sum(adv.amount for adv in advances)
 
-        # Net Monthly Payout calculation (Requirement 3.5.2)
-        emp_net_payout = emp_base_pay + emp_extra_work - emp_advances
+        # Net Monthly Payout calculation
+        emp_net_payout = emp_base_pay + emp_extra_work + emp_consistency_bonus - emp_advances
 
         items.append(schemas.MonthlySummaryItem(
             employee_db_id=emp.id,
             employee_id=emp.employee_id,
             name=emp.name,
+            present_days=emp_present_days,
+            consistency_bonus_eligible=is_bonus_eligible,
+            consistency_bonus=emp_consistency_bonus,
+            consistency_bonus_note=emp_consistency_bonus_note,
             aggregate_hours=emp_hours,
             base_pay_subtotal=emp_base_pay,
             aggregated_extra_work=emp_extra_work,
@@ -335,6 +467,7 @@ def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryRe
         total_hours += emp_hours
         total_base_pay += emp_base_pay
         total_extra_work += emp_extra_work
+        total_consistency_bonus += emp_consistency_bonus
         total_advances += emp_advances
         total_net_payout += emp_net_payout
 
@@ -345,6 +478,7 @@ def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryRe
         total_hours=total_hours,
         total_base_pay=total_base_pay,
         total_extra_work=total_extra_work,
+        total_consistency_bonus=total_consistency_bonus,
         total_advances=total_advances,
         total_net_payout=total_net_payout
     )

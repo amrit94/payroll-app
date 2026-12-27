@@ -15,6 +15,7 @@ class Employee(Base):
 
     attendance = relationship("AttendanceLedger", back_populates="employee", cascade="all, delete-orphan")
     advances = relationship("CashAdvance", back_populates="employee", cascade="all, delete-orphan")
+    consistency_bonuses = relationship("ConsistencyBonus", back_populates="employee", cascade="all, delete-orphan")
 
 
 class AttendanceLedger(Base):
@@ -24,6 +25,7 @@ class AttendanceLedger(Base):
     employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False)
     date = Column(Date, nullable=False)
     hours_logged = Column(Float, nullable=True) # If positive entry, present. If null, absent.
+    hourly_rate = Column(Float, nullable=True) # Snapshot of employee hourly rate at time of logging
     status = Column(String, default="Absent", nullable=False) # "Present" or "Absent"
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
@@ -58,6 +60,24 @@ class CashAdvance(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
     employee = relationship("Employee", back_populates="advances")
+
+
+class ConsistencyBonus(Base):
+    __tablename__ = "consistency_bonuses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False)
+    month = Column(String, index=True, nullable=False) # Format "YYYY-MM"
+    amount = Column(Float, default=0.0, nullable=False)
+    note = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    employee = relationship("Employee", back_populates="consistency_bonuses")
+
+    __table_args__ = (
+        UniqueConstraint("employee_id", "month", name="_employee_month_consistency_bonus_uc"),
+    )
 
 
 class PayrollCycle(Base):

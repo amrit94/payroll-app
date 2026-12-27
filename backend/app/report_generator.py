@@ -54,9 +54,11 @@ def generate_excel_report(summary: MonthlySummaryResponse) -> io.BytesIO:
     headers = [
         "Employee ID", 
         "Full Name", 
+        "Present Days",
         "Aggregate Hours", 
         "Base Pay Subtotal", 
         "Aggregated Extra Work", 
+        "Consistency Bonus",
         "Advance Reductions", 
         "Net Cash Payout"
     ]
@@ -68,7 +70,7 @@ def generate_excel_report(summary: MonthlySummaryResponse) -> io.BytesIO:
         cell = ws.cell(row=start_row, column=col_idx, value=header)
         cell.font = header_font
         cell.fill = header_fill
-        cell.alignment = align_center if col_idx in [1] else (align_left if col_idx == 2 else align_right)
+        cell.alignment = align_center if col_idx in [1, 3] else (align_left if col_idx == 2 else align_right)
         cell.border = Border(top=thick_border_side, bottom=thick_border_side, left=thin_border_side, right=thin_border_side)
         
     # 3. Data Rows
@@ -81,28 +83,36 @@ def generate_excel_report(summary: MonthlySummaryResponse) -> io.BytesIO:
         
         c2 = ws.cell(row=current_row, column=2, value=item.name)
         c2.alignment = align_left
+
+        c_days = ws.cell(row=current_row, column=3, value=item.present_days)
+        c_days.number_format = '#,##0'
+        c_days.alignment = align_center
         
-        c3 = ws.cell(row=current_row, column=3, value=item.aggregate_hours)
+        c3 = ws.cell(row=current_row, column=4, value=item.aggregate_hours)
         c3.number_format = '#,##0.00'
         c3.alignment = align_right
         
-        c4 = ws.cell(row=current_row, column=4, value=item.base_pay_subtotal)
+        c4 = ws.cell(row=current_row, column=5, value=item.base_pay_subtotal)
         c4.number_format = '"₹"#,##0.00'
         c4.alignment = align_right
         
-        c5 = ws.cell(row=current_row, column=5, value=item.aggregated_extra_work)
+        c5 = ws.cell(row=current_row, column=6, value=item.aggregated_extra_work)
         c5.number_format = '"₹"#,##0.00'
         c5.alignment = align_right
+
+        c_bonus = ws.cell(row=current_row, column=7, value=item.consistency_bonus)
+        c_bonus.number_format = '"₹"#,##0.00'
+        c_bonus.alignment = align_right
         
-        c6 = ws.cell(row=current_row, column=6, value=item.advance_reductions)
+        c6 = ws.cell(row=current_row, column=8, value=item.advance_reductions)
         c6.number_format = '"₹"#,##0.00'
         c6.alignment = align_right
         
-        c7 = ws.cell(row=current_row, column=7, value=item.net_cash_payout)
+        c7 = ws.cell(row=current_row, column=9, value=item.net_cash_payout)
         c7.number_format = '"₹"#,##0.00'
         c7.alignment = align_right
         
-        for col_idx in range(1, 8):
+        for col_idx in range(1, 10):
             cell = ws.cell(row=current_row, column=col_idx)
             cell.font = data_font
             cell.border = border_data
@@ -113,18 +123,20 @@ def generate_excel_report(summary: MonthlySummaryResponse) -> io.BytesIO:
     ws.row_dimensions[current_row].height = 24
     ws.cell(row=current_row, column=1, value="TOTALS").alignment = align_center
     ws.cell(row=current_row, column=2, value="")
-    ws.cell(row=current_row, column=3, value=summary.total_hours).number_format = '#,##0.00'
-    ws.cell(row=current_row, column=4, value=summary.total_base_pay).number_format = '"₹"#,##0.00'
-    ws.cell(row=current_row, column=5, value=summary.total_extra_work).number_format = '"₹"#,##0.00'
-    ws.cell(row=current_row, column=6, value=summary.total_advances).number_format = '"₹"#,##0.00'
-    ws.cell(row=current_row, column=7, value=summary.total_net_payout).number_format = '"₹"#,##0.00'
+    ws.cell(row=current_row, column=3, value="")
+    ws.cell(row=current_row, column=4, value=summary.total_hours).number_format = '#,##0.00'
+    ws.cell(row=current_row, column=5, value=summary.total_base_pay).number_format = '"₹"#,##0.00'
+    ws.cell(row=current_row, column=6, value=summary.total_extra_work).number_format = '"₹"#,##0.00'
+    ws.cell(row=current_row, column=7, value=summary.total_consistency_bonus).number_format = '"₹"#,##0.00'
+    ws.cell(row=current_row, column=8, value=summary.total_advances).number_format = '"₹"#,##0.00'
+    ws.cell(row=current_row, column=9, value=summary.total_net_payout).number_format = '"₹"#,##0.00'
     
-    for col_idx in range(1, 8):
+    for col_idx in range(1, 10):
         cell = ws.cell(row=current_row, column=col_idx)
         cell.font = total_font
         cell.fill = total_fill
         cell.border = border_total
-        if col_idx >= 3:
+        if col_idx >= 4:
             cell.alignment = align_right
             
     # Auto-fit Column Widths
@@ -247,9 +259,11 @@ def generate_pdf_report(summary: MonthlySummaryResponse) -> io.BytesIO:
     table_data = [[
         Paragraph("<b>Emp ID</b>", label_style),
         Paragraph("<b>Full Name</b>", label_style),
+        Paragraph("<b>Days</b>", label_style),
         Paragraph("<b>Hours</b>", label_style),
         Paragraph("<b>Base Subtotal</b>", label_style),
         Paragraph("<b>Extra Work</b>", label_style),
+        Paragraph("<b>Cons. Bonus</b>", label_style),
         Paragraph("<b>Advances</b>", label_style),
         Paragraph("<b>Net Payout</b>", label_style),
     ]]
@@ -258,9 +272,11 @@ def generate_pdf_report(summary: MonthlySummaryResponse) -> io.BytesIO:
         table_data.append([
             Paragraph(item.employee_id, value_style),
             Paragraph(item.name, value_style),
+            Paragraph(f"{item.present_days}", value_right_style),
             Paragraph(f"{item.aggregate_hours:,.2f}", value_right_style),
             Paragraph(f"Rs. {item.base_pay_subtotal:,.2f}", value_right_style),
             Paragraph(f"Rs. {item.aggregated_extra_work:,.2f}", value_right_style),
+            Paragraph(f"Rs. {item.consistency_bonus:,.2f}", value_right_style),
             Paragraph(f"Rs. {item.advance_reductions:,.2f}", value_right_style),
             Paragraph(f"Rs. {item.net_cash_payout:,.2f}", value_bold_right_style),
         ])
@@ -269,15 +285,17 @@ def generate_pdf_report(summary: MonthlySummaryResponse) -> io.BytesIO:
     table_data.append([
         Paragraph("<b>TOTALS</b>", label_style),
         Paragraph("", value_style),
+        Paragraph("", value_style),
         Paragraph(f"<b>{summary.total_hours:,.2f}</b>", value_bold_right_style),
         Paragraph(f"<b>Rs. {summary.total_base_pay:,.2f}</b>", value_bold_right_style),
         Paragraph(f"<b>Rs. {summary.total_extra_work:,.2f}</b>", value_bold_right_style),
+        Paragraph(f"<b>Rs. {summary.total_consistency_bonus:,.2f}</b>", value_bold_right_style),
         Paragraph(f"<b>Rs. {summary.total_advances:,.2f}</b>", value_bold_right_style),
         Paragraph(f"<b>Rs. {summary.total_net_payout:,.2f}</b>", value_bold_right_style),
     ])
     
     # Render main summary table
-    summary_table = Table(table_data, colWidths=[0.8*inch, 1.8*inch, 0.8*inch, 1.0*inch, 1.0*inch, 1.0*inch, 1.1*inch])
+    summary_table = Table(table_data, colWidths=[0.65*inch, 1.45*inch, 0.45*inch, 0.65*inch, 0.88*inch, 0.82*inch, 0.82*inch, 0.82*inch, 0.96*inch])
     summary_table.setStyle(TableStyle([
         ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#F3F4F6')),
         ('ALIGN', (0,0), (-1,-1), 'LEFT'),
@@ -317,6 +335,7 @@ def generate_pdf_report(summary: MonthlySummaryResponse) -> io.BytesIO:
         voucher.append(Spacer(1, 15))
         
         # Earnings/Deductions Details
+        bonus_detail_text = f"Present Days: {item.present_days}" + (f" ({item.consistency_bonus_note})" if item.consistency_bonus_note else " (28+ days consistency)")
         details_data = [
             [Paragraph("<b>Earnings Component</b>", label_style), Paragraph("<b>Calculation / Details</b>", label_style), Paragraph("<b>Subtotal</b>", value_bold_right_style)],
             
@@ -327,10 +346,14 @@ def generate_pdf_report(summary: MonthlySummaryResponse) -> io.BytesIO:
             [Paragraph("Extra Work & Task Extensions", value_style), 
              Paragraph("Standard/Custom Deliverable Bonuses", value_style), 
              Paragraph(f"Rs. {item.aggregated_extra_work:,.2f}", value_right_style)],
+
+            [Paragraph("Consistency Bonus", value_style),
+             Paragraph(bonus_detail_text if item.consistency_bonus > 0 else f"Present Days: {item.present_days}", value_style),
+             Paragraph(f"Rs. {item.consistency_bonus:,.2f}", value_right_style)],
              
             [Paragraph("<b>Gross Earnings Subtotal</b>", label_style), 
              Paragraph("", value_style), 
-             Paragraph(f"<b>Rs. {(item.base_pay_subtotal + item.aggregated_extra_work):,.2f}</b>", value_bold_right_style)],
+             Paragraph(f"<b>Rs. {(item.base_pay_subtotal + item.aggregated_extra_work + item.consistency_bonus):,.2f}</b>", value_bold_right_style)],
              
             [Paragraph("<b>Deductions Component</b>", label_style), Paragraph("<b>Calculation / Details</b>", label_style), Paragraph("", value_bold_right_style)],
             
@@ -351,16 +374,16 @@ def generate_pdf_report(summary: MonthlySummaryResponse) -> io.BytesIO:
         details_table.setStyle(TableStyle([
             ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#EEF2F6')),
             ('LINEBELOW', (0,0), (-1,0), 1, colors.HexColor('#94A3B8')),
-            ('LINEBELOW', (0,2), (-1,2), 0.5, colors.HexColor('#F1F5F9')),
-            ('LINEBELOW', (0,3), (-1,3), 1, colors.HexColor('#E2E8F0')),
-            ('BACKGROUND', (0,3), (-1,3), colors.HexColor('#F8FAFC')),
-            ('BACKGROUND', (0,4), (-1,4), colors.HexColor('#F1F5F9')),
-            ('LINEBELOW', (0,4), (-1,4), 1, colors.HexColor('#94A3B8')),
-            ('LINEBELOW', (0,5), (-1,5), 0.5, colors.HexColor('#F1F5F9')),
-            ('LINEBELOW', (0,6), (-1,6), 1, colors.HexColor('#E2E8F0')),
-            ('BACKGROUND', (0,6), (-1,6), colors.HexColor('#F8FAFC')),
-            ('LINEABOVE', (0,7), (-1,7), 1.5, colors.HexColor('#4F46E5')),
-            ('BACKGROUND', (0,7), (-1,7), colors.HexColor('#EEF2F6')),
+            ('LINEBELOW', (0,3), (-1,3), 0.5, colors.HexColor('#F1F5F9')),
+            ('LINEBELOW', (0,4), (-1,4), 1, colors.HexColor('#E2E8F0')),
+            ('BACKGROUND', (0,4), (-1,4), colors.HexColor('#F8FAFC')),
+            ('BACKGROUND', (0,5), (-1,5), colors.HexColor('#F1F5F9')),
+            ('LINEBELOW', (0,5), (-1,5), 1, colors.HexColor('#94A3B8')),
+            ('LINEBELOW', (0,6), (-1,6), 0.5, colors.HexColor('#F1F5F9')),
+            ('LINEBELOW', (0,7), (-1,7), 1, colors.HexColor('#E2E8F0')),
+            ('BACKGROUND', (0,7), (-1,7), colors.HexColor('#F8FAFC')),
+            ('LINEABOVE', (0,8), (-1,8), 1.5, colors.HexColor('#4F46E5')),
+            ('BACKGROUND', (0,8), (-1,8), colors.HexColor('#EEF2F6')),
             ('BOTTOMPADDING', (0,0), (-1,-1), 6),
             ('TOPPADDING', (0,0), (-1,-1), 6),
         ]))
@@ -485,7 +508,7 @@ def generate_employee_excel_report(report) -> io.BytesIO:
     # Totals Row
     ws.row_dimensions[current_row].height = 24
     ws.cell(row=current_row, column=1, value="TOTALS").alignment = align_center
-    ws.cell(row=current_row, column=2, value="")
+    ws.cell(row=current_row, column=2, value=f"{getattr(report, 'present_days', '')} Days" if hasattr(report, 'present_days') else "")
     
     ws.cell(row=current_row, column=3, value=report.total_hours).number_format = '#,##0.00'
     ws.cell(row=current_row, column=4, value="")
@@ -503,6 +526,20 @@ def generate_employee_excel_report(report) -> io.BytesIO:
             cell.alignment = align_right
         elif col_idx in [6, 7]:
             cell.alignment = align_left
+
+    if getattr(report, 'consistency_bonus', 0) > 0:
+        bonus_row = current_row + 1
+        ws.row_dimensions[bonus_row].height = 22
+        ws.cell(row=bonus_row, column=1, value="CONSISTENCY BONUS").alignment = align_center
+        ws.cell(row=bonus_row, column=6, value=report.consistency_bonus_note or "28+ present days").alignment = align_left
+        cb = ws.cell(row=bonus_row, column=8, value=report.consistency_bonus)
+        cb.number_format = '"₹"#,##0.00'
+        cb.alignment = align_right
+        for col_idx in range(1, 9):
+            cell = ws.cell(row=bonus_row, column=col_idx)
+            cell.font = total_font
+            cell.fill = total_fill
+            cell.border = border_data
             
     # Auto Column Widths
     for col in ws.columns:
@@ -632,6 +669,19 @@ def generate_employee_pdf_report(report) -> io.BytesIO:
             Paragraph(f"Rs. {day.net_pay:,.2f}", value_bold_right_style),
         ])
         
+    if getattr(report, 'consistency_bonus', 0) > 0:
+        note_str = f" ({report.consistency_bonus_note})" if report.consistency_bonus_note else ""
+        table_data.append([
+            Paragraph("<b>CONS. BONUS</b>", label_style),
+            Paragraph(f"{report.present_days}d", value_style),
+            Paragraph("", value_style),
+            Paragraph("", value_style),
+            Paragraph("", value_style),
+            Paragraph(f"Consistency Bonus{note_str}", value_style),
+            Paragraph("", value_style),
+            Paragraph(f"<b>+Rs. {report.consistency_bonus:,.2f}</b>", value_bold_right_style),
+        ])
+
     # Totals Row
     table_data.append([
         Paragraph("<b>TOTALS</b>", label_style),
