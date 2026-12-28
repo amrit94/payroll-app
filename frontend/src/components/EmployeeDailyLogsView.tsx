@@ -164,9 +164,8 @@ export default function EmployeeDailyLogsView({
     days.sort((a, b) => {
       let cmp: number;
       if (sortBy === 'status') {
-        const aRank = a.status === 'Present' ? 0 : 1;
-        const bRank = b.status === 'Present' ? 0 : 1;
-        cmp = aRank - bRank;
+        const rank = (s: string) => (s === 'Present' ? 0 : s === 'Half Day' ? 1 : 2);
+        cmp = rank(a.status) - rank(b.status);
       } else if (sortBy === 'net_pay') {
         cmp = Number(a.net_pay || 0) - Number(b.net_pay || 0);
       } else {
@@ -471,67 +470,61 @@ export default function EmployeeDailyLogsView({
       ) : (
         <>
           {/* Individual statistics panels */}
-          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${hasMonthEnded ? 'lg:grid-cols-4 xl:grid-cols-7' : 'lg:grid-cols-6'} gap-4`}>
-            <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Attendance (Days)</span>
+          <div className="flex flex-nowrap overflow-x-auto gap-2 pb-1">
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[122px] flex flex-col justify-between">
+              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Attendance</span>
               {(() => {
                 const totalDays = employeeReport.days.length;
-                const presentDays = employeeReport.days.filter((day: any) => day.status === 'Present').length;
+                const presentDays = employeeReport.days.reduce(
+                  (sum: number, day: any) => sum + (day.hours_logged > 0 ? (day.hours_logged < 5 ? 0.5 : 1) : 0),
+                  0
+                );
                 const absentDays = totalDays - presentDays;
                 return (
-                  <div className="mt-2 space-y-1 font-mono text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Present</span>
-                      <span className="font-bold text-emerald-400">{presentDays}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Absent</span>
-                      <span className="font-bold text-rose-400">{absentDays}</span>
-                    </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-800">
-                      <span className="text-slate-300 font-semibold">Total</span>
-                      <span className="font-extrabold text-white">{totalDays}</span>
-                    </div>
+                  <div className="mt-1 flex items-center gap-2 font-mono tabular-nums text-[11px] whitespace-nowrap">
+                    <span className="text-slate-400 font-sans">P:<b className="font-mono text-emerald-400 ml-0.5">{presentDays}</b></span>
+                    <span className="text-slate-400 font-sans">A:<b className="font-mono text-rose-400 ml-0.5">{absentDays}</b></span>
+                    <span className="text-slate-400 font-sans">T:<b className="font-mono text-white ml-0.5">{totalDays}</b></span>
                   </div>
                 );
               })()}
             </div>
 
-            <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Hours Logged</span>
-              <div className="text-2xl font-extrabold text-indigo-400 mt-1.5 font-mono">
-                {employeeReport.total_hours.toFixed(2)} hrs
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Hours</span>
+              <div className="text-sm font-extrabold text-indigo-400 mt-1 font-mono tabular-nums whitespace-nowrap">
+                {employeeReport.total_hours.toFixed(1)}h
               </div>
             </div>
 
-            <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Base Pay Subtotal</span>
-              <div className="text-2xl font-extrabold text-slate-300 mt-1.5 font-mono">
-                ₹{employeeReport.total_base_pay.toFixed(2)}
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Base Pay</span>
+              <div className="text-sm font-extrabold text-slate-100 mt-1 font-mono tabular-nums whitespace-nowrap">
+                ₹{Math.round(Number(employeeReport.total_base_pay || 0)).toLocaleString()}
               </div>
             </div>
 
-            <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Extra Work Bonuses</span>
-              <div className="text-2xl font-extrabold text-emerald-400 mt-1.5 font-mono">
-                +₹{employeeReport.total_extra_work.toFixed(2)}
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Extra Work</span>
+              <div className="text-sm font-extrabold text-emerald-400 mt-1 font-mono tabular-nums whitespace-nowrap">
+                +₹{Math.round(Number(employeeReport.total_extra_work || 0)).toLocaleString()}
               </div>
             </div>
 
             {hasMonthEnded && (
-              <div className="glass p-5 rounded-3xl relative overflow-hidden border border-cyan-500/20">
-                <span className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1">
-                  <Award className="h-3 w-3" />
-                  <span>Consistency Bonus</span>
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[140px] flex flex-col justify-between border border-cyan-500/25">
+                <span className="text-[9px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1 whitespace-nowrap">
+                  <Award className="h-2.5 w-2.5 flex-shrink-0" />
+                  <span>Bonus</span>
                 </span>
                 {isCycleLocked ? (
-                  <div className="text-2xl font-extrabold text-cyan-300 mt-1.5 font-mono">
-                    +₹{Number(employeeReport.consistency_bonus || 0).toFixed(2)}
+                  <div className="text-sm font-extrabold text-cyan-300 mt-1 font-mono tabular-nums whitespace-nowrap">
+                    +₹{Math.round(Number(employeeReport.consistency_bonus || 0)).toLocaleString()}
                   </div>
                 ) : (
-                  <div className="mt-2 space-y-2">
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-cyan-400 font-bold text-sm pointer-events-none">₹</span>
+                  <div className="mt-0.5 flex items-center gap-1">
+                    <div className="relative flex-1 min-w-0">
+                      <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-cyan-400 font-bold text-[11px] pointer-events-none">₹</span>
                       <input
                         type="number"
                         min="0"
@@ -546,48 +539,56 @@ export default function EmployeeDailyLogsView({
                         }}
                         disabled={savingBonus}
                         placeholder="0"
-                        className="w-full bg-[#0b0f1a] border border-slate-700 text-cyan-200 rounded-xl pl-6 pr-2.5 py-2 text-base font-bold font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500 min-h-[40px]"
+                        className="w-full bg-[#0b0f1a] border border-slate-700 text-cyan-200 rounded-md pl-4 pr-1 py-0.5 text-xs font-bold font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-cyan-500 h-[24px]"
                       />
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={submitConsistencyBonus}
+                      disabled={savingBonus}
+                      className="inline-flex items-center justify-center rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white transition-colors h-[24px] w-[24px] flex-shrink-0"
+                      title="Save consistency bonus"
+                    >
+                      <Check className="h-3 w-3" />
+                    </button>
+                    {employeeReport.consistency_bonus > 0 && (
                       <button
                         type="button"
-                        onClick={submitConsistencyBonus}
+                        onClick={clearConsistencyBonus}
                         disabled={savingBonus}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-bold transition-colors min-h-[34px]"
-                        title="Save consistency bonus"
+                        className="inline-flex items-center justify-center rounded-md bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-50 text-rose-300 border border-rose-500/30 transition-colors h-[24px] w-[24px] flex-shrink-0"
+                        title="Remove consistency bonus"
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        <span>{savingBonus ? 'Saving' : 'Save'}</span>
+                        <X className="h-3 w-3" />
                       </button>
-                      {employeeReport.consistency_bonus > 0 && (
-                        <button
-                          type="button"
-                          onClick={clearConsistencyBonus}
-                          disabled={savingBonus}
-                          className="inline-flex items-center justify-center p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-50 text-rose-300 border border-rose-500/30 transition-colors min-h-[34px] min-w-[34px]"
-                          title="Remove consistency bonus"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
                 )}
               </div>
             )}
 
-            <div className="glass p-5 rounded-3xl relative overflow-hidden">
-              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Cash Advances</span>
-              <div className="text-2xl font-extrabold text-amber-400 mt-1.5 font-mono">
-                -₹{employeeReport.total_advances.toFixed(2)}
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[116px] flex flex-col justify-between border border-indigo-500/20 bg-indigo-500/5">
+              <span className="text-[9px] uppercase font-bold text-indigo-300 tracking-wider whitespace-nowrap">Net Monthly Payout</span>
+              <div className="text-sm font-extrabold text-white mt-1 font-mono tabular-nums whitespace-nowrap">
+                ₹{Math.round(
+                  Number(employeeReport.total_base_pay || 0) +
+                  Number(employeeReport.total_extra_work || 0) +
+                  Number(employeeReport.consistency_bonus || 0)
+                ).toLocaleString()}
               </div>
             </div>
 
-            <div className="glass p-5 rounded-3xl relative overflow-hidden bg-indigo-900/15 border border-indigo-500/20">
-              <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Net Monthly Payout</span>
-              <div className="text-2xl font-extrabold text-white mt-1.5 font-mono">
-                ₹{employeeReport.total_net_payout.toFixed(2)}
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Cash Adv</span>
+              <div className="text-sm font-extrabold text-amber-400 mt-1 font-mono tabular-nums whitespace-nowrap">
+                -₹{Math.round(Number(employeeReport.total_advances || 0)).toLocaleString()}
+              </div>
+            </div>
+
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between bg-indigo-900/20 border border-indigo-500/30">
+              <span className="text-[9px] uppercase font-bold text-indigo-300 tracking-wider whitespace-nowrap">Balance</span>
+              <div className="text-sm font-extrabold text-white mt-1 font-mono tabular-nums whitespace-nowrap">
+                ₹{Math.round(Number(employeeReport.total_net_payout || 0)).toLocaleString()}
               </div>
             </div>
           </div>
@@ -621,7 +622,7 @@ export default function EmployeeDailyLogsView({
                     <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Hours Logged</th>
                     <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Hourly Rate</th>
                     <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">Base Earnings</th>
-                    <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Extra Work Tasks</th>
+                    <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Extra Work</th>
                     <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Cash Advances</th>
                     <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-right">
                       <button
@@ -651,6 +652,10 @@ export default function EmployeeDailyLogsView({
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                             Present
                           </span>
+                        ) : day.status === "Half Day" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                            Half Day (0.5)
+                          </span>
                         ) : (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400">
                             Absent
@@ -658,7 +663,7 @@ export default function EmployeeDailyLogsView({
                         )}
                       </td>
                       <td className="p-4 text-sm text-slate-300 text-right font-mono">
-                        {day.status === "Present" ? `${day.hours_logged.toFixed(2)} hrs` : "-"}
+                        {day.hours_logged > 0 ? `${day.hours_logged.toFixed(2)} hrs` : "-"}
                       </td>
                       <td className="p-4 text-sm text-slate-400 text-right font-mono">
                         ₹{day.base_rate.toFixed(2)}
@@ -670,8 +675,13 @@ export default function EmployeeDailyLogsView({
                         {day.extra_work_items.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {day.extra_work_items.map((item: any, idx: number) => (
-                              <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/15" title={item.description}>
+                              <span key={idx} className="relative group inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/15">
                                 {item.tag} (+₹{item.amount.toFixed(2)})
+                                {item.description && (
+                                  <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-40 whitespace-nowrap rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-[11px] font-normal text-slate-200 shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-75">
+                                    {item.description}
+                                  </span>
+                                )}
                               </span>
                             ))}
                           </div>
@@ -683,8 +693,13 @@ export default function EmployeeDailyLogsView({
                         {day.advance_items.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {day.advance_items.map((item: any, idx: number) => (
-                              <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/15" title={item.description}>
-                                Loan (-₹{item.amount.toFixed(2)})
+                              <span key={idx} className="relative group inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/15">
+                                {item.tag || 'Advance'} (-₹{item.amount.toFixed(2)})
+                                {item.description && (
+                                  <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-40 whitespace-nowrap rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-[11px] font-normal text-slate-200 shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-75">
+                                    {item.description}
+                                  </span>
+                                )}
                               </span>
                             ))}
                           </div>

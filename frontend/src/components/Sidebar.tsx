@@ -37,6 +37,14 @@ export default function Sidebar({
 }: SidebarProps) {
   const [isHovered, setIsHovered] = useState(false);
 
+  const handleNavClick = (tab: 'dashboard' | 'attendance' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs') => {
+    const now = new Date();
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    setSelectedMonth(currentMonth);
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
   return (
     <aside 
       onMouseEnter={() => setIsHovered(true)}
@@ -73,7 +81,7 @@ export default function Sidebar({
         {/* Navigation list */}
         <nav className="flex-1 p-4 md:p-3 space-y-1">
           <button
-            onClick={() => { setActiveTab('dashboard'); setMobileMenuOpen(false); }}
+            onClick={() => handleNavClick('dashboard')}
             className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
               activeTab === 'dashboard'
                 ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
@@ -87,7 +95,7 @@ export default function Sidebar({
           </button>
           
           <button
-            onClick={() => { setActiveTab('attendance'); setMobileMenuOpen(false); }}
+            onClick={() => handleNavClick('attendance')}
             className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
               activeTab === 'attendance' || activeTab === 'emp_reports' || activeTab === 'monthly_snapshot'
                 ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
@@ -101,7 +109,7 @@ export default function Sidebar({
           </button>
 
           <button
-            onClick={() => { setActiveTab('paddy_vendors'); setMobileMenuOpen(false); }}
+            onClick={() => handleNavClick('paddy_vendors')}
             className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
               activeTab === 'paddy_vendors' || activeTab === 'paddy_compare'
                 ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
@@ -115,7 +123,7 @@ export default function Sidebar({
           </button>
 
           <button
-            onClick={() => { setActiveTab('docs'); setMobileMenuOpen(false); }}
+            onClick={() => handleNavClick('docs')}
             className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
               activeTab === 'docs'
                 ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'

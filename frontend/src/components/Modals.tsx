@@ -299,8 +299,9 @@ export function EditEmployeeModal({
 interface AddExtraWorkModalProps {
   show: boolean;
   onClose: () => void;
-  extraWorkTag: 'Husk Packing' | 'Rice delivery' | 'Paddy' | 'Custom';
-  setExtraWorkTag: (tag: 'Husk Packing' | 'Rice delivery' | 'Paddy' | 'Custom') => void;
+  availableTags: string[];
+  extraWorkTag: string;
+  setExtraWorkTag: (tag: string) => void;
   customTag: string;
   setCustomTag: (tag: string) => void;
   extraWorkAmount: number;
@@ -313,6 +314,7 @@ interface AddExtraWorkModalProps {
 export function AddExtraWorkModal({
   show,
   onClose,
+  availableTags,
   extraWorkTag,
   setExtraWorkTag,
   customTag,
@@ -345,12 +347,12 @@ export function AddExtraWorkModal({
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Standard Description Tag</label>
             <select
               value={extraWorkTag}
-              onChange={(e) => setExtraWorkTag(e.target.value as any)}
+              onChange={(e) => setExtraWorkTag(e.target.value)}
               className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
             >
-              <option value="Husk Packing">Husk Packing</option>
-              <option value="Rice delivery">Rice delivery</option>
-              <option value="Paddy">Paddy</option>
+              {(availableTags.length > 0 ? availableTags : ['Husk Packing', 'Rice delivery', 'Paddy']).map((tag) => (
+                <option key={tag} value={tag}>{tag}</option>
+              ))}
               <option value="Custom">* Custom Tag Option</option>
             </select>
           </div>
@@ -420,11 +422,11 @@ export function AddExtraWorkModal({
 interface AddAdvanceModalProps {
   show: boolean;
   onClose: () => void;
-  employees: Employee[];
-  advEmployeeId: number | null;
-  setAdvEmployeeId: (id: number | null) => void;
-  advDate: string;
-  setAdvDate: (date: string) => void;
+  availableTags: string[];
+  advTag: string;
+  setAdvTag: (tag: string) => void;
+  advCustomTag: string;
+  setAdvCustomTag: (tag: string) => void;
   advAmount: number;
   setAdvAmount: (amount: number) => void;
   advDesc: string;
@@ -435,11 +437,11 @@ interface AddAdvanceModalProps {
 export function AddAdvanceModal({
   show,
   onClose,
-  employees,
-  advEmployeeId,
-  setAdvEmployeeId,
-  advDate,
-  setAdvDate,
+  availableTags,
+  advTag,
+  setAdvTag,
+  advCustomTag,
+  setAdvCustomTag,
   advAmount,
   setAdvAmount,
   advDesc,
@@ -452,8 +454,8 @@ export function AddAdvanceModal({
       <div className="glass max-w-md w-full p-6 rounded-3xl space-y-4 animate-scale-in">
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <h3 className="text-lg font-bold text-white flex items-center">
-            <IndianRupee className="h-5 w-5 mr-2 text-indigo-400" />
-            <span>Document Cash Advance</span>
+            <IndianRupee className="h-5 w-5 mr-2 text-amber-400" />
+            <span>Add Cash Advance</span>
           </h3>
           <button 
             onClick={onClose}
@@ -465,51 +467,54 @@ export function AddAdvanceModal({
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Select Employee Recipient</label>
+            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Standard Reason Tag</label>
             <select
-              value={advEmployeeId || ""}
-              onChange={(e) => setAdvEmployeeId(Number(e.target.value))}
-              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+              value={advTag}
+              onChange={(e) => setAdvTag(e.target.value)}
+              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 min-h-[44px]"
             >
-              <option value="" disabled>-- Select Employee --</option>
-              {employees.filter(e => e.is_active).map(e => (
-                <option key={e.id} value={e.id}>{e.name} ({e.employee_id})</option>
+              {(availableTags.length > 0 ? availableTags : ['Personal', 'Transport', 'Medical', 'Festival']).map((tag) => (
+                <option key={tag} value={tag}>{tag}</option>
               ))}
+              <option value="Custom">* Custom Tag Option</option>
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Date Issued</label>
-            <input
-              type="date"
-              required
-              value={advDate}
-              onChange={(e) => setAdvDate(e.target.value)}
-              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-            />
-          </div>
+          {advTag === 'Custom' && (
+            <div>
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Custom Tag Label</label>
+              <input
+                type="text"
+                required
+                placeholder="Enter custom cash advance reason"
+                value={advCustomTag}
+                onChange={(e) => setAdvCustomTag(e.target.value)}
+                className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 min-h-[44px]"
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Advance Amount (₹)</label>
             <input
               type="number"
               step="1"
-              min="5"
+              min="1"
               required
               value={advAmount}
               onChange={(e) => setAdvAmount(Number(e.target.value))}
-              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 min-h-[44px]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Description Note</label>
+            <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Optional Details / Notes</label>
             <input
               type="text"
-              placeholder="e.g. Loan advance for transport fare"
+              placeholder="e.g. Advance for transport fare"
               value={advDesc}
               onChange={(e) => setAdvDesc(e.target.value)}
-              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+              className="w-full bg-[#111827] border border-slate-700 text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 min-h-[44px]"
             />
           </div>
 
@@ -523,7 +528,7 @@ export function AddAdvanceModal({
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-sm transition-colors min-h-[44px]"
+              className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-sm transition-colors min-h-[44px]"
             >
               Confirm Advance
             </button>

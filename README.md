@@ -112,9 +112,9 @@ Payroll/
 
 ### 3. Daily Attendance Ledger & Implicit Logic
 - **Positive Entry:** Manually logged working hours mark the employee as `Present`.
-- **Null / Zero Entry:** Empty or `0` hours default to `Absent` with a daily base wage of `₹0.00`.
+- **Null / Zero Entry:** Empty or `0` hours default to `Absent` with a daily wage of `₹0.00`.
 - **Wage Formula:**
-  $$\text{Daily Base Wage} = \text{Hours Logged} \times \text{Employee Hourly Rate}$$
+  $$\text{Daily Wage} = \text{Hours Logged} \times \text{Employee Hourly Rate}$$
 
 ### 4. Extra Work Tag Bonuses
 - Employees marked `Present` can receive flat bonus tag allocations (`Husk Packing`, `Rice delivery`, `Paddy`, or a custom tag) with an optional description.
@@ -124,7 +124,7 @@ Payroll/
 
 ### 6. Monthly Aggregation & Immutable Hard-Lock
 - **Compensation Formula:**
-  $$\text{Net Monthly Payout} = \sum(\text{Daily Base Wages}) + \sum(\text{Extra Work Bonuses}) - \sum(\text{Cash Advances})$$
+  $$\text{Net Monthly Payout} = \sum(\text{Daily Wages}) + \sum(\text{Extra Work Bonuses}) - \sum(\text{Cash Advances})$$
 - **Hard-Lock:** Locking a `YYYY-MM` cycle permanently marks attendance, extra work, and cash advance records for that month as read-only on the server (`403 Forbidden` on modifications).
 
 ### 7. Dual Reporting Engine (Excel & PDF)

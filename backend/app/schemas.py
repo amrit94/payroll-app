@@ -43,6 +43,14 @@ class ExtraWorkOut(ExtraWorkBase):
     class Config:
         from_attributes = True
 
+class ExtraWorkTagOut(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
 # Attendance Schemas
 class AttendanceBase(BaseModel):
     employee_id: int
@@ -75,8 +83,17 @@ class AttendanceDetailOut(AttendanceOut):
 class CashAdvanceBase(BaseModel):
     employee_id: int
     date: date
+    tag: Optional[str] = Field(None, description="Classification tag")
     amount: float = Field(..., ge=0, description="Cash loan or payroll advance amount")
     description: Optional[str] = None
+
+class CashAdvanceTagOut(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
 
 class CashAdvanceCreate(CashAdvanceBase):
     pass
@@ -132,7 +149,7 @@ class MonthlySummaryItem(BaseModel):
     employee_db_id: int
     employee_id: str
     name: str
-    present_days: int
+    present_days: float
     consistency_bonus_eligible: bool
     consistency_bonus: float
     consistency_bonus_note: Optional[str] = None
@@ -162,6 +179,7 @@ class ExtraWorkReportItem(BaseModel):
     description: Optional[str] = None
 
 class CashAdvanceReportItem(BaseModel):
+    tag: Optional[str] = None
     amount: float
     description: Optional[str] = None
 
@@ -183,7 +201,7 @@ class EmployeeMonthlyReportResponse(BaseModel):
     hourly_rate: float
     month: str
     days: List[EmployeeMonthlyReportDay]
-    present_days: int
+    present_days: float
     consistency_bonus_eligible: bool
     consistency_bonus: float
     consistency_bonus_note: Optional[str] = None
@@ -197,8 +215,8 @@ class EmployeeMonthlyReportResponse(BaseModel):
 class EmployeeYearlyMonthRow(BaseModel):
     month: str
     month_label: str
-    present_days: int
-    absent_days: int
+    present_days: float
+    absent_days: float
     total_days: int
     total_hours: float
     base_pay: float
@@ -213,8 +231,8 @@ class EmployeeYearlyReportResponse(BaseModel):
     name: str
     year: int
     months: List[EmployeeYearlyMonthRow]
-    total_present_days: int
-    total_absent_days: int
+    total_present_days: float
+    total_absent_days: float
     total_hours: float
     total_base_pay: float
     total_extra_work: float

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState, useEffect } from 'react';
-import { Lock, Plus, X, ClipboardList, Pencil, Users } from 'lucide-react';
+import { Lock, Plus, X, Pencil, Users } from 'lucide-react';
 import type { Attendance, CashAdvanceDetail, Employee } from '../types';
 
 interface HoursInputProps {
@@ -46,66 +46,6 @@ function HoursInput({ initialValue, onSave, disabled }: HoursInputProps) {
   );
 }
 
-interface CashAdvanceInputProps {
-  onAdd: (amount: number) => Promise<boolean> | boolean;
-  disabled: boolean;
-}
-
-function CashAdvanceInput({ onAdd, disabled }: CashAdvanceInputProps) {
-  const [value, setValue] = useState<string>('');
-  const [submitting, setSubmitting] = useState<boolean>(false);
-
-  const submitAdvance = async () => {
-    const amount = Number(value);
-    if (!value.trim() || Number.isNaN(amount) || amount <= 0 || submitting) return;
-    setSubmitting(true);
-    try {
-      const ok = await onAdd(amount);
-      if (ok) {
-        setValue('');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      submitAdvance();
-    }
-  };
-
-  const canSubmit = Number(value) > 0 && !disabled && !submitting;
-
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="relative group/adv">
-        <input
-          type="number"
-          step="1"
-          min="1"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={disabled || submitting}
-          placeholder="₹ 0"
-          className="w-24 bg-[#111827] text-slate-200 border border-slate-700 rounded-xl px-2.5 py-1.5 text-center text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 min-h-[38px]"
-        />
-      </div>
-      <button
-        type="button"
-        onClick={submitAdvance}
-        disabled={!canSubmit}
-        className="inline-flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 border border-amber-500/30 text-xs font-bold min-h-[38px] transition-colors"
-        title="Record cash advance"
-      >
-        <Plus className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
-
 interface AttendanceLedgerViewProps {
   selectedDate: string;
   setSelectedDate: (date: string) => void;
@@ -116,8 +56,8 @@ interface AttendanceLedgerViewProps {
   advances: CashAdvanceDetail[];
   handleAttendanceChange: (employeeId: number, hours: string) => void;
   handleDeleteExtraWork: (extraId: number) => void;
-  handleOpenExtraWork: (attId: number) => void;
-  handleQuickAddAdvance: (employeeId: number, amount: number) => Promise<boolean>;
+  handleOpenExtraWork: (attId: number, employeeId: number) => void;
+  handleOpenAdvance: (employeeId: number) => void;
   handleDeleteAdvance: (advId: number) => void;
   onOnboardEmployee: () => void;
   onOpenMonthlySnapshot: () => void;
@@ -136,7 +76,7 @@ export default function AttendanceLedgerView({
   handleAttendanceChange,
   handleDeleteExtraWork,
   handleOpenExtraWork,
-  handleQuickAddAdvance,
+  handleOpenAdvance,
   handleDeleteAdvance,
   onOnboardEmployee,
   onOpenMonthlySnapshot,
@@ -218,8 +158,8 @@ export default function AttendanceLedgerView({
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Base Rate</th>
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">State status</th>
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider w-40 text-center">Hours Logged</th>
-                <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider w-48">Daily Base Wages</th>
-                <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Extra Work Flat Bonuses</th>
+                <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider w-48">Daily Wages</th>
+                <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Extra Work</th>
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider">Cash Advance (₹)</th>
                 <th className="p-4 text-xs uppercase font-bold text-slate-400 tracking-wider text-center">Actions</th>
               </tr>
@@ -236,8 +176,11 @@ export default function AttendanceLedgerView({
               ) : (
                 attendance.map((log) => {
                   const effectiveRate = log.hourly_rate ?? log.employee.hourly_rate;
-                  const wage = (log.hours_logged || 0) * effectiveRate;
-                  const isPresent = log.status === 'Present';
+                  const hoursVal = log.hours_logged || 0;
+                  const wage = hoursVal * effectiveRate;
+                  const displayStatus = hoursVal > 0 ? (hoursVal < 5 ? 'Half Day' : 'Present') : 'Absent';
+                  const isPresent = displayStatus === 'Present';
+                  const isHalfDay = displayStatus === 'Half Day';
                   const dayAdvances = advances.filter(
                     (adv) => adv.employee_id === log.employee.id && adv.date === selectedDate
                   );
@@ -248,7 +191,16 @@ export default function AttendanceLedgerView({
                       <td className="p-4 font-mono text-sm text-slate-300">{log.employee.employee_id}</td>
                       
                       {/* Name */}
-                      <td className="p-4 font-bold text-white">{log.employee.name}</td>
+                      <td className="p-4 font-bold text-white">
+                        <button
+                          type="button"
+                          onClick={() => onViewEmployeeLogs(log.employee.id)}
+                          className="hover:text-indigo-400 hover:underline text-left focus:outline-none font-bold min-h-[44px] flex items-center"
+                          title={`View monthly daily logs for ${log.employee.name}`}
+                        >
+                          {log.employee.name}
+                        </button>
+                      </td>
                       
                       {/* Rate */}
                       <td className="p-4 text-sm text-indigo-300 font-semibold">₹{effectiveRate.toFixed(2)}/hr</td>
@@ -256,12 +208,16 @@ export default function AttendanceLedgerView({
                       {/* Status Indicator */}
                       <td className="p-4">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                          isPresent ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-800 text-slate-400'
+                          isPresent
+                            ? 'bg-emerald-500/10 text-emerald-400'
+                            : isHalfDay
+                            ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
+                            : 'bg-slate-800 text-slate-400'
                         }`}>
                           <span className={`h-1.5 w-1.5 rounded-full mr-1.5 ${
-                            isPresent ? 'bg-emerald-400' : 'bg-slate-500'
+                            isPresent ? 'bg-emerald-400' : isHalfDay ? 'bg-amber-400' : 'bg-slate-500'
                           }`}></span>
-                          {log.status}
+                          {isHalfDay ? 'Half Day (0.5)' : displayStatus}
                         </span>
                       </td>
                       
@@ -279,102 +235,91 @@ export default function AttendanceLedgerView({
                         ₹{wage.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                       </td>
 
-                      {/* Extra Work tags */}
+                      {/* Extra Work tags (enabled on both Present and Absent) */}
                       <td className="p-4 space-y-2">
-                        {isPresent ? (
-                          <>
-                            <div className="flex flex-wrap gap-2 items-center">
-                              {log.extra_work.map((extra) => (
-                                <span key={extra.id} className="inline-flex items-center px-2.5 py-1 bg-indigo-500/10 text-indigo-300 text-xs font-bold rounded-xl border border-indigo-500/20">
-                                  <b>{extra.tag}</b>: ₹{extra.amount.toFixed(2)}
-                                  {!isCycleLocked && (
-                                    <button
-                                      onClick={() => handleDeleteExtraWork(extra.id)}
-                                      className="ml-1.5 text-indigo-400 hover:text-rose-400 transition-colors"
-                                    >
-                                      <X className="h-3 w-3" />
-                                    </button>
-                                  )}
-                                </span>
-                              ))}
-
+                        <div className="flex flex-wrap gap-2 items-center">
+                          {log.extra_work.map((extra) => (
+                            <span key={extra.id} className="relative group inline-flex items-center px-2.5 py-1 bg-indigo-500/10 text-indigo-300 text-xs font-bold rounded-xl border border-indigo-500/20">
+                              <b>{extra.tag}</b>: ₹{extra.amount.toFixed(2)}
                               {!isCycleLocked && (
                                 <button
-                                  onClick={() => handleOpenExtraWork(log.id)}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500 text-xs rounded-xl min-h-[30px]"
+                                  onClick={() => handleDeleteExtraWork(extra.id)}
+                                  className="ml-1.5 text-indigo-400 hover:text-rose-400 transition-colors"
                                 >
-                                  <Plus className="h-3.5 w-3.5" />
-                                  <span>Add Tag</span>
+                                  <X className="h-3 w-3" />
                                 </button>
                               )}
-                            </div>
-                          </>
-                        ) : (
-                          <span className="text-xs text-slate-500 italic">No extra work on Absent status</span>
-                        )}
+                              {extra.description && (
+                                <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-40 whitespace-nowrap rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-[11px] font-normal text-slate-200 shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-75">
+                                  {extra.description}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+
+                          {!isCycleLocked && (
+                            <button
+                              onClick={() => handleOpenExtraWork(log.id, log.employee.id)}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500 text-xs rounded-xl min-h-[30px]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Add Extra</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
 
                       {/* Cash Advance */}
                       <td className="p-4 space-y-2">
-                        {dayAdvances.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 items-center">
-                            {dayAdvances.map((adv) => (
-                              <span
-                                key={adv.id}
-                                title={adv.description || `Advance on ${adv.date}`}
-                                className="inline-flex items-center px-2.5 py-1 bg-amber-500/10 text-amber-300 text-xs font-bold rounded-xl border border-amber-500/25 font-mono"
-                              >
-                                -₹{adv.amount.toFixed(2)}
-                                {!isCycleLocked && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteAdvance(adv.id)}
-                                    className="ml-1.5 text-amber-400 hover:text-rose-400 transition-colors"
-                                    title="Void cash advance"
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
-                                )}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                        <div className="flex flex-wrap gap-2 items-center">
+                          {dayAdvances.map((adv) => (
+                            <span
+                              key={adv.id}
+                              className="relative group inline-flex items-center px-2.5 py-1 bg-amber-500/10 text-amber-300 text-xs font-bold rounded-xl border border-amber-500/25 font-mono"
+                            >
+                              <b className="font-sans mr-1">{adv.tag || 'Advance'}:</b> -₹{adv.amount.toFixed(2)}
+                              {!isCycleLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteAdvance(adv.id)}
+                                  className="ml-1.5 text-amber-400 hover:text-rose-400 transition-colors"
+                                  title="Void cash advance"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              )}
+                              {adv.description && (
+                                <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-40 whitespace-nowrap rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-[11px] font-sans font-normal text-slate-200 shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-75">
+                                  {adv.description}
+                                </span>
+                              )}
+                            </span>
+                          ))}
 
-                        {!isCycleLocked ? (
-                          <CashAdvanceInput
-                            disabled={isCycleLocked}
-                            onAdd={(amount) => handleQuickAddAdvance(log.employee.id, amount)}
-                          />
-                        ) : (
-                          dayAdvances.length === 0 && (
-                            <span className="text-xs text-slate-500 italic">—</span>
-                          )
-                        )}
+                          {!isCycleLocked && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAdvance(log.employee.id)}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 border border-amber-500/30 text-amber-300 hover:text-amber-200 hover:border-amber-400/50 text-xs rounded-xl min-h-[30px]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Add Adv</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
 
-                      {/* Actions: Edit Employee & Daily Logs */}
+                      {/* Actions: Edit Employee */}
                       <td className="p-4 text-center">
-                        <div className="inline-flex items-center justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onEditEmployee(log.employee)}
-                            className="inline-flex items-center space-x-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px] border border-slate-700/70"
-                            title={`Edit details for ${log.employee.name}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            <span>Edit</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onViewEmployeeLogs(log.employee.id)}
-                            className="inline-flex items-center space-x-1.5 px-3 py-2 bg-[#1e293b] hover:bg-[#334155] text-indigo-300 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px]"
-                            title={`View monthly daily logs for ${log.employee.name}`}
-                          >
-                            <ClipboardList className="h-4 w-4" />
-                            <span>Logs</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onEditEmployee(log.employee)}
+                          className="inline-flex items-center space-x-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px] border border-slate-700/70"
+                          title={`Edit details for ${log.employee.name}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -409,7 +354,16 @@ export default function AttendanceLedgerView({
                 {inactiveEmployees.map((emp) => (
                   <tr key={emp.id} className="hover:bg-slate-900/30 transition-colors opacity-80">
                     <td className="p-4 font-mono text-sm text-slate-300">{emp.employee_id}</td>
-                    <td className="p-4 font-bold text-white">{emp.name}</td>
+                    <td className="p-4 font-bold text-white">
+                      <button
+                        type="button"
+                        onClick={() => onViewEmployeeLogs(emp.id)}
+                        className="hover:text-indigo-400 hover:underline text-left focus:outline-none font-bold min-h-[44px] flex items-center"
+                        title={`View monthly daily logs for ${emp.name}`}
+                      >
+                        {emp.name}
+                      </button>
+                    </td>
                     <td className="p-4 text-sm text-indigo-300 font-semibold">₹{emp.hourly_rate.toFixed(2)}/hr</td>
                     <td className="p-4">
                       <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
@@ -417,24 +371,14 @@ export default function AttendanceLedgerView({
                       </span>
                     </td>
                     <td className="p-4 text-center">
-                      <div className="inline-flex items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onEditEmployee(emp)}
-                          className="inline-flex items-center space-x-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px] border border-slate-700/70"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onViewEmployeeLogs(emp.id)}
-                          className="inline-flex items-center space-x-1.5 px-3 py-2 bg-[#1e293b] hover:bg-[#334155] text-indigo-300 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px]"
-                        >
-                          <ClipboardList className="h-4 w-4" />
-                          <span>Logs</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onEditEmployee(emp)}
+                        className="inline-flex items-center space-x-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl transition-all text-xs font-bold min-h-[38px] border border-slate-700/70"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </button>
                     </td>
                   </tr>
                 ))}

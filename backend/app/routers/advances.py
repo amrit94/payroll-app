@@ -17,6 +17,11 @@ def get_advances(month: str = Query(..., description="Format YYYY-MM"), db: Sess
     """Retrieve all cash advances issued during the active calendar cycle."""
     return crud.get_advances_by_month(db, month)
 
+@router.get("/tags", response_model=List[schemas.CashAdvanceTagOut])
+def get_cash_advance_tags(db: Session = Depends(get_db)):
+    """Retrieve all default and user-created cash advance tags."""
+    return crud.get_cash_advance_tags(db)
+
 @router.post("", response_model=schemas.CashAdvanceOut)
 def create_cash_advance(advance: schemas.CashAdvanceCreate, db: Session = Depends(get_db)):
     """Record a cash loan or payroll advance."""

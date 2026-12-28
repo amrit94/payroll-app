@@ -56,6 +56,11 @@ def log_attendance(attendance: schemas.AttendanceCreate, db: Session = Depends(g
     """Record hours worked for an employee. Updates state to Present if hours > 0, else Absent."""
     return crud.log_attendance(db, attendance)
 
+@router.get("/extra-work-tags", response_model=List[schemas.ExtraWorkTagOut])
+def get_extra_work_tags(db: Session = Depends(get_db)):
+    """Retrieve all default and user-created extra work tags."""
+    return crud.get_extra_work_tags(db)
+
 @router.post("/{attendance_id}/extra-work", response_model=schemas.ExtraWorkOut)
 def add_extra_work(attendance_id: int, extra_work: schemas.ExtraWorkCreate, db: Session = Depends(get_db)):
     """Append a flat-rate task extension (Husk Packing, Rice Delivery, Paddy, Custom) to a present log."""

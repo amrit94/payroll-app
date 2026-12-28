@@ -30,6 +30,7 @@ export interface CashAdvanceDetail {
   id: number;
   employee_id: number;
   date: string;
+  tag?: string | null;
   amount: number;
   description?: string;
   employee: Employee;

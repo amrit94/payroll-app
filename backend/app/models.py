@@ -49,17 +49,34 @@ class ExtraWork(Base):
     attendance = relationship("AttendanceLedger", back_populates="extra_work")
 
 
+class ExtraWorkTag(Base):
+    __tablename__ = "extra_work_tags"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
 class CashAdvance(Base):
     __tablename__ = "cash_advances"
 
     id = Column(Integer, primary_key=True, index=True)
     employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False)
     date = Column(Date, nullable=False)
+    tag = Column(String, nullable=True) # "Personal", "Transport", "Medical", "Festival", or Custom
     amount = Column(Float, nullable=False)
     description = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
     employee = relationship("Employee", back_populates="advances")
+
+
+class CashAdvanceTag(Base):
+    __tablename__ = "cash_advance_tags"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
 
 class ConsistencyBonus(Base):

@@ -106,14 +106,18 @@ def log_attendance(db: Session, attendance: schemas.AttendanceCreate):
         models.AttendanceLedger.date == attendance.date
     ).first()
 
-    # Determine status and hours based on Requirement 3.2.2 (Implicit attendance logic)
-    status_str = "Present" if (attendance.hours_logged is not None and attendance.hours_logged > 0) else "Absent"
-    hours_to_log = attendance.hours_logged if status_str == "Present" else 0.0
+    # Attendance status: >= 5h is Present (1.0), 0 < h < 5 is Half Day (0.5), else Absent (0.0)
+    if attendance.hours_logged is not None and attendance.hours_logged > 0:
+        status_str = "Half Day" if attendance.hours_logged < 5 else "Present"
+        hours_to_log = attendance.hours_logged
+    else:
+        status_str = "Absent"
+        hours_to_log = 0.0
 
     if db_attendance:
-        old_hours = db_attendance.hours_logged if db_attendance.status == "Present" else 0.0
+        old_hours = db_attendance.hours_logged if db_attendance.status in ("Present", "Half Day") else 0.0
         old_status = db_attendance.status
-        old_msg = "Absent" if old_status == "Absent" else f"{old_hours:.2f} hrs"
+        old_msg = "Absent" if old_status == "Absent" else f"{old_hours:.2f} hrs ({old_status})"
     else:
         old_msg = "Absent"
 
@@ -140,6 +144,46 @@ def log_attendance(db: Session, attendance: schemas.AttendanceCreate):
     create_audit_log(db, "UPDATE", "Attendance", f"Recorded attendance for '{db_employee.name}' ({db_employee.employee_id}): changed from {old_msg} to {new_msg} on {attendance.date}")
     return db_attendance
 
+DEFAULT_EXTRA_WORK_TAGS = ["Husk Packing", "Rice delivery", "Paddy"]
+
+def get_or_create_extra_work_tag(db: Session, tag_name: str) -> models.ExtraWorkTag:
+    from sqlalchemy import func
+    clean_name = " ".join((tag_name or "").strip().split())
+    existing = (
+        db.query(models.ExtraWorkTag)
+        .filter(func.lower(models.ExtraWorkTag.name) == clean_name.lower())
+        .first()
+    )
+    if existing:
+        return existing
+    new_tag = models.ExtraWorkTag(name=clean_name)
+    db.add(new_tag)
+    db.commit()
+    db.refresh(new_tag)
+    return new_tag
+
+def get_extra_work_tags(db: Session) -> List[models.ExtraWorkTag]:
+    from sqlalchemy import func
+    existing = db.query(models.ExtraWorkTag).all()
+    existing_lower = {t.name.strip().lower() for t in existing}
+    added = False
+    for default_tag in DEFAULT_EXTRA_WORK_TAGS:
+        if default_tag.lower() not in existing_lower:
+            db.add(models.ExtraWorkTag(name=default_tag))
+            existing_lower.add(default_tag.lower())
+            added = True
+    # Also backfill any custom tags already used in extra_work rows
+    used_tags = db.query(models.ExtraWork.tag).distinct().all()
+    for (used_tag,) in used_tags:
+        clean = " ".join((used_tag or "").strip().split())
+        if clean and clean.lower() not in existing_lower:
+            db.add(models.ExtraWorkTag(name=clean))
+            existing_lower.add(clean.lower())
+            added = True
+    if added:
+        db.commit()
+    return db.query(models.ExtraWorkTag).order_by(models.ExtraWorkTag.id.asc()).all()
+
 def create_extra_work(db: Session, attendance_id: int, extra_work: schemas.ExtraWorkCreate):
     # Verify attendance log exists and is not in a locked cycle
     attendance = db.query(models.AttendanceLedger).filter(models.AttendanceLedger.id == attendance_id).first()
@@ -151,17 +195,17 @@ def create_extra_work(db: Session, attendance_id: int, extra_work: schemas.Extra
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Payroll cycle is locked. Modifications are disabled."
         )
-    
-    # Requirement 3.3.1: Every work log marked as Present can accept structural task extensions
-    if attendance.status != "Present":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Extra work task extensions can only be allocated to employees marked as Present."
-        )
+
+    clean_tag = " ".join((extra_work.tag or "").strip().split())
+    if not clean_tag:
+        raise HTTPException(status_code=400, detail="Tag name is required.")
+
+    # Save custom tag to DB so it becomes available for all future entries
+    get_or_create_extra_work_tag(db, clean_tag)
 
     db_extra = models.ExtraWork(
         attendance_id=attendance_id,
-        tag=extra_work.tag,
+        tag=clean_tag,
         amount=extra_work.amount,
         description=extra_work.description
     )
@@ -169,7 +213,7 @@ def create_extra_work(db: Session, attendance_id: int, extra_work: schemas.Extra
     db.commit()
     db.refresh(db_extra)
     emp_name = attendance.employee.name if attendance.employee else "Unknown"
-    create_audit_log(db, "CREATE", "Attendance", f"Allocated extra work '{extra_work.tag}' bonus (+₹{extra_work.amount:.2f}) for '{emp_name}' on {attendance.date}")
+    create_audit_log(db, "CREATE", "Attendance", f"Allocated extra work '{clean_tag}' bonus (+₹{extra_work.amount:.2f}) for '{emp_name}' on {attendance.date}")
     return db_extra
 
 def delete_extra_work(db: Session, extra_work_id: int):
@@ -212,6 +256,44 @@ def get_advances_by_month(db: Session, month_str: str) -> List[models.CashAdvanc
         models.CashAdvance.date < end_date
     ).all()
 
+DEFAULT_CASH_ADVANCE_TAGS = ["Personal", "Transport", "Medical", "Festival"]
+
+def get_or_create_cash_advance_tag(db: Session, tag_name: str) -> models.CashAdvanceTag:
+    from sqlalchemy import func
+    clean_name = " ".join((tag_name or "").strip().split())
+    existing = (
+        db.query(models.CashAdvanceTag)
+        .filter(func.lower(models.CashAdvanceTag.name) == clean_name.lower())
+        .first()
+    )
+    if existing:
+        return existing
+    new_tag = models.CashAdvanceTag(name=clean_name)
+    db.add(new_tag)
+    db.commit()
+    db.refresh(new_tag)
+    return new_tag
+
+def get_cash_advance_tags(db: Session) -> List[models.CashAdvanceTag]:
+    existing = db.query(models.CashAdvanceTag).all()
+    existing_lower = {t.name.strip().lower() for t in existing}
+    added = False
+    for default_tag in DEFAULT_CASH_ADVANCE_TAGS:
+        if default_tag.lower() not in existing_lower:
+            db.add(models.CashAdvanceTag(name=default_tag))
+            existing_lower.add(default_tag.lower())
+            added = True
+    used_tags = db.query(models.CashAdvance.tag).distinct().all()
+    for (used_tag,) in used_tags:
+        clean = " ".join((used_tag or "").strip().split())
+        if clean and clean.lower() not in existing_lower:
+            db.add(models.CashAdvanceTag(name=clean))
+            existing_lower.add(clean.lower())
+            added = True
+    if added:
+        db.commit()
+    return db.query(models.CashAdvanceTag).order_by(models.CashAdvanceTag.id.asc()).all()
+
 def create_cash_advance(db: Session, advance: schemas.CashAdvanceCreate):
     # Verify employee exists
     db_employee = get_employee(db, advance.employee_id)
@@ -224,16 +306,22 @@ def create_cash_advance(db: Session, advance: schemas.CashAdvanceCreate):
             detail="Payroll cycle is locked. Modifications are disabled."
         )
 
+    clean_tag = " ".join((advance.tag or "").strip().split()) or None
+    if clean_tag:
+        get_or_create_cash_advance_tag(db, clean_tag)
+
     db_advance = models.CashAdvance(
         employee_id=advance.employee_id,
         date=advance.date,
+        tag=clean_tag,
         amount=advance.amount,
         description=advance.description
     )
     db.add(db_advance)
     db.commit()
     db.refresh(db_advance)
-    create_audit_log(db, "CREATE", "Cash Advance", f"Issued ₹{advance.amount:.2f} cash advance to '{db_employee.name}' ({db_employee.employee_id}) on {advance.date}")
+    tag_suffix = f" [{clean_tag}]" if clean_tag else ""
+    create_audit_log(db, "CREATE", "Cash Advance", f"Issued ₹{advance.amount:.2f}{tag_suffix} cash advance to '{db_employee.name}' ({db_employee.employee_id}) on {advance.date}")
     return db_advance
 
 def delete_cash_advance(db: Session, advance_id: int):
@@ -303,10 +391,9 @@ def count_employee_present_days(db: Session, employee_id: int, month_str: str) -
             models.AttendanceLedger.employee_id == employee_id,
             models.AttendanceLedger.date >= start_date,
             models.AttendanceLedger.date < end_date,
-            models.AttendanceLedger.status == "Present",
             models.AttendanceLedger.hours_logged > 0,
         )
-        .count()
+        .all()
     )
 
 def upsert_consistency_bonus(db: Session, payload: schemas.ConsistencyBonusUpsert):
@@ -321,7 +408,8 @@ def upsert_consistency_bonus(db: Session, payload: schemas.ConsistencyBonusUpser
     if not db_employee:
         raise HTTPException(status_code=404, detail="Employee not found")
 
-    present_days = count_employee_present_days(db, payload.employee_id, payload.month)
+    present_records = count_employee_present_days(db, payload.employee_id, payload.month)
+    present_days = sum(0.5 if (r.hours_logged or 0) < 5 else 1.0 for r in present_records)
 
     existing = (
         db.query(models.ConsistencyBonus)
@@ -417,19 +505,19 @@ def get_monthly_summary(db: Session, month_str: str) -> schemas.MonthlySummaryRe
         emp_hours = 0.0
         emp_base_pay = 0.0
         emp_extra_work = 0.0
-        emp_present_days = 0
+        emp_present_days = 0.0
 
         for att in attendance_records:
-            if att.status == "Present" and att.hours_logged:
-                emp_present_days += 1
+            if att.hours_logged and att.hours_logged > 0:
+                emp_present_days += 0.5 if att.hours_logged < 5 else 1.0
                 emp_hours += att.hours_logged
                 # Use snapshotted rate so future rate changes never affect past/locked months
                 effective_rate = att.hourly_rate if att.hourly_rate is not None else emp.hourly_rate
                 emp_base_pay += att.hours_logged * effective_rate
-                
-                # Fetch extra work for this day
-                extra_items = db.query(models.ExtraWork).filter(models.ExtraWork.attendance_id == att.id).all()
-                emp_extra_work += sum(item.amount for item in extra_items)
+
+            # Fetch extra work for this day (applies to both Present and Absent logs)
+            extra_items = db.query(models.ExtraWork).filter(models.ExtraWork.attendance_id == att.id).all()
+            emp_extra_work += sum(item.amount for item in extra_items)
 
         is_bonus_eligible = True
         bonus_rec = bonus_map.get(emp.id)

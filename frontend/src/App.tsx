@@ -19,7 +19,8 @@ import ActivitySidebar from './components/ActivitySidebar';
 import { 
   AddEmployeeModal, 
   EditEmployeeModal,
-  AddExtraWorkModal
+  AddExtraWorkModal,
+  AddAdvanceModal
 } from './components/Modals';
 export default function App() {
   // Auth state
@@ -183,10 +184,21 @@ export default function App() {
   // Extra work allocation modal
   const [showExtraWorkModal, setShowExtraWorkModal] = useState<boolean>(false);
   const [activeAttendanceId, setActiveAttendanceId] = useState<number | null>(null);
-  const [extraWorkTag, setExtraWorkTag] = useState<'Husk Packing' | 'Rice delivery' | 'Paddy' | 'Custom'>('Husk Packing');
+  const [activeExtraWorkEmployeeId, setActiveExtraWorkEmployeeId] = useState<number | null>(null);
+  const [extraWorkTag, setExtraWorkTag] = useState<string>('Husk Packing');
+  const [availableExtraWorkTags, setAvailableExtraWorkTags] = useState<string[]>(['Husk Packing', 'Rice delivery', 'Paddy']);
   const [customTag, setCustomTag] = useState('');
   const [extraWorkAmount, setExtraWorkAmount] = useState<number>(0);
   const [extraWorkDesc, setExtraWorkDesc] = useState('');
+
+  // Cash advance tag modal
+  const [showAdvanceModal, setShowAdvanceModal] = useState<boolean>(false);
+  const [activeAdvanceEmployeeId, setActiveAdvanceEmployeeId] = useState<number | null>(null);
+  const [advTag, setAdvTag] = useState<string>('Personal');
+  const [availableAdvanceTags, setAvailableAdvanceTags] = useState<string[]>(['Personal', 'Transport', 'Medical', 'Festival']);
+  const [advCustomTag, setAdvCustomTag] = useState('');
+  const [advAmount, setAdvAmount] = useState<number>(100);
+  const [advDesc, setAdvDesc] = useState('');
 
   // General feedback messages
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -215,6 +227,8 @@ export default function App() {
   useEffect(() => {
     fetchEmployees();
     fetchAuditLogs();
+    fetchExtraWorkTags();
+    fetchAdvanceTags();
   }, []);
 
   useEffect(() => {
@@ -270,6 +284,30 @@ export default function App() {
   };
 
   // --- API OPERATIONS ---
+
+  const fetchExtraWorkTags = async () => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/api/attendance/extra-work-tags`);
+      const names = (res.data || []).map((t: any) => t.name).filter(Boolean);
+      if (names.length > 0) {
+        setAvailableExtraWorkTags(names);
+      }
+    } catch (err) {
+      console.error("Failed to fetch extra work tags", err);
+    }
+  };
+
+  const fetchAdvanceTags = async () => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/api/advances/tags`);
+      const names = (res.data || []).map((t: any) => t.name).filter(Boolean);
+      if (names.length > 0) {
+        setAvailableAdvanceTags(names);
+      }
+    } catch (err) {
+      console.error("Failed to fetch cash advance tags", err);
+    }
+  };
 
   const fetchEmployees = async () => {
     try {
@@ -496,8 +534,9 @@ export default function App() {
     }
   };
 
-  const handleOpenExtraWork = (attId: number) => {
+  const handleOpenExtraWork = (attId: number, employeeId: number) => {
     setActiveAttendanceId(attId);
+    setActiveExtraWorkEmployeeId(employeeId);
     setExtraWorkTag('Husk Packing');
     setCustomTag('');
     setExtraWorkAmount(10);
@@ -507,7 +546,7 @@ export default function App() {
 
   const handleAddExtraWork = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeAttendanceId) return;
+    if (activeAttendanceId === null && activeExtraWorkEmployeeId === null) return;
 
     const finalTag = extraWorkTag === 'Custom' ? customTag : extraWorkTag;
     if (!finalTag.trim()) {
@@ -516,19 +555,32 @@ export default function App() {
     }
 
     try {
-      await axios.post(`${API_BASE_URL}/api/attendance/${activeAttendanceId}/extra-work`, {
+      let targetAttId = activeAttendanceId || 0;
+      if (targetAttId === 0 && activeExtraWorkEmployeeId !== null) {
+        const attRes = await axios.post(`${API_BASE_URL}/api/attendance`, {
+          employee_id: activeExtraWorkEmployeeId,
+          date: selectedDate,
+          hours_logged: null,
+        });
+        targetAttId = attRes.data.id;
+      }
+
+      await axios.post(`${API_BASE_URL}/api/attendance/${targetAttId}/extra-work`, {
         tag: finalTag,
         amount: Number(extraWorkAmount),
         description: extraWorkDesc || undefined
       });
       showToast("Bonus extra work tag successfully allocated.");
-      const targetAtt = attendance.find(a => a.id === activeAttendanceId);
+      const targetAtt = attendance.find(a => a.employee.id === activeExtraWorkEmployeeId);
       const empName = targetAtt ? targetAtt.employee.name : 'Unknown';
       addMutationLog(`Allocated '${finalTag}' tag bonus (+₹${extraWorkAmount}) for ${empName} on ${selectedDate}`, 'CREATE', 'Attendance');
       setShowExtraWorkModal(false);
+      if (extraWorkTag === 'Custom') {
+        await fetchExtraWorkTags();
+      }
       fetchAttendance(selectedDate);
     } catch (err: any) {
-      const errMsg = err.response?.data?.detail || "Failed to append extra work tag. Verify present status.";
+      const errMsg = err.response?.data?.detail || "Failed to append extra work tag.";
       showToast(errMsg, true);
       addMutationLog(`Failed to allocate extra work bonus: ${errMsg}`, 'ERROR', 'Attendance');
     }
@@ -549,28 +601,48 @@ export default function App() {
     }
   };
 
-  const handleQuickAddAdvance = async (employeeId: number, amount: number): Promise<boolean> => {
-    if (amount <= 0) {
+  const handleOpenAdvanceModal = (employeeId: number) => {
+    setActiveAdvanceEmployeeId(employeeId);
+    setAdvTag(availableAdvanceTags[0] || 'Personal');
+    setAdvCustomTag('');
+    setAdvAmount(100);
+    setAdvDesc('');
+    setShowAdvanceModal(true);
+  };
+
+  const handleAddAdvanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeAdvanceEmployeeId) return;
+    if (advAmount <= 0) {
       showToast("Cash advance amount must be greater than zero", true);
-      return false;
+      return;
+    }
+    const finalTag = advTag === 'Custom' ? advCustomTag.trim() : advTag;
+    if (!finalTag) {
+      showToast("Please provide a cash advance tag label", true);
+      return;
     }
     try {
       await axios.post(`${API_BASE_URL}/api/advances`, {
-        employee_id: employeeId,
+        employee_id: activeAdvanceEmployeeId,
         date: selectedDate,
-        amount: Number(amount),
+        tag: finalTag,
+        amount: Number(advAmount),
+        description: advDesc || undefined,
       });
       showToast("Cash advance recorded.");
-      const emp = employees.find(e => e.id === employeeId);
-      const empName = emp ? emp.name : `ID ${employeeId}`;
-      addMutationLog(`Issued ₹${amount.toFixed(2)} cash advance to ${empName} on ${selectedDate}`, 'CREATE', 'Cash Advance');
+      const emp = employees.find(e => e.id === activeAdvanceEmployeeId);
+      const empName = emp ? emp.name : `ID ${activeAdvanceEmployeeId}`;
+      addMutationLog(`Issued ₹${advAmount.toFixed(2)} [${finalTag}] cash advance to ${empName} on ${selectedDate}`, 'CREATE', 'Cash Advance');
+      setShowAdvanceModal(false);
+      if (advTag === 'Custom') {
+        await fetchAdvanceTags();
+      }
       await refreshAdvances(selectedDate.substring(0, 7));
-      return true;
     } catch (err: any) {
       const errMsg = err.response?.data?.detail || "Failed to register advance. Month may be locked.";
       showToast(errMsg, true);
       addMutationLog(`Failed to issue cash advance: ${errMsg}`, 'ERROR', 'Cash Advance');
-      return false;
     }
   };
 
@@ -744,7 +816,7 @@ export default function App() {
             handleAttendanceChange={handleAttendanceChange}
             handleDeleteExtraWork={handleDeleteExtraWork}
             handleOpenExtraWork={handleOpenExtraWork}
-            handleQuickAddAdvance={handleQuickAddAdvance}
+            handleOpenAdvance={handleOpenAdvanceModal}
             handleDeleteAdvance={handleDeleteAdvance}
             onOnboardEmployee={() => {
               setNewEmpId(getNextEmployeeIdPreview());
@@ -859,6 +931,7 @@ export default function App() {
       <AddExtraWorkModal 
         show={showExtraWorkModal}
         onClose={() => setShowExtraWorkModal(false)}
+        availableTags={availableExtraWorkTags}
         extraWorkTag={extraWorkTag}
         setExtraWorkTag={setExtraWorkTag}
         customTag={customTag}
@@ -868,6 +941,22 @@ export default function App() {
         extraWorkDesc={extraWorkDesc}
         setExtraWorkDesc={setExtraWorkDesc}
         onSubmit={handleAddExtraWork}
+      />
+
+      {/* 4. Add Cash Advance Tag Modal */}
+      <AddAdvanceModal
+        show={showAdvanceModal}
+        onClose={() => setShowAdvanceModal(false)}
+        availableTags={availableAdvanceTags}
+        advTag={advTag}
+        setAdvTag={setAdvTag}
+        advCustomTag={advCustomTag}
+        setAdvCustomTag={setAdvCustomTag}
+        advAmount={advAmount}
+        setAdvAmount={setAdvAmount}
+        advDesc={advDesc}
+        setAdvDesc={setAdvDesc}
+        onSubmit={handleAddAdvanceSubmit}
       />
     </div>
   );

@@ -42,6 +42,12 @@ def ensure_schema_migrations():
                     )
                 )
 
+    if "cash_advances" in table_names:
+        adv_cols = {col["name"] for col in inspector.get_columns("cash_advances")}
+        if "tag" not in adv_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE cash_advances ADD COLUMN tag VARCHAR"))
+
     if "paddy_suppliers" in table_names:
         existing_cols = {col["name"] for col in inspector.get_columns("paddy_suppliers")}
         with engine.begin() as conn:

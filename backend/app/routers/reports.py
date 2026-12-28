@@ -94,7 +94,7 @@ def get_employee_monthly_attendance_report(
         advances_map.setdefault(adv.date, []).append(adv)
 
     days_data = []
-    present_days = 0
+    present_days = 0.0
     total_hours = 0.0
     total_base_pay = 0.0
     total_extra_work = 0.0
@@ -105,10 +105,12 @@ def get_employee_monthly_attendance_report(
         
         # Check attendance
         att = attendance_map.get(curr_date)
-        status_str = att.status if att else "Absent"
-        hours_logged = att.hours_logged if (att and att.status == "Present") else 0.0
-        if status_str == "Present" and hours_logged > 0:
-            present_days += 1
+        hours_logged = (att.hours_logged or 0.0) if (att and att.hours_logged and att.hours_logged > 0) else 0.0
+        if hours_logged > 0:
+            status_str = "Half Day" if hours_logged < 5 else "Present"
+            present_days += 0.5 if hours_logged < 5 else 1.0
+        else:
+            status_str = "Absent"
         
         # Base pay calculations (use snapshotted hourly_rate so past/locked months stay unchanged)
         effective_rate = att.hourly_rate if (att and att.hourly_rate is not None) else emp.hourly_rate
@@ -133,6 +135,7 @@ def get_employee_monthly_attendance_report(
         advance_amount = 0.0
         for adv in advs:
             advance_items.append(schemas.CashAdvanceReportItem(
+                tag=adv.tag,
                 amount=adv.amount,
                 description=adv.description
             ))
@@ -239,7 +242,8 @@ def get_employee_yearly_report(
         adv_by_month[adv.date.month] += adv.amount
 
     months_data = []
-    tot_present = tot_absent = 0
+    tot_present = 0.0
+    tot_absent = 0.0
     tot_hours = tot_base = tot_extra = tot_bonus = tot_adv = tot_net = 0.0
 
     for m_val in range(1, 13):
@@ -247,18 +251,18 @@ def get_employee_yearly_report(
         month_label = calendar.month_abbr[m_val]
         total_days = calendar.monthrange(year, m_val)[1]
 
-        m_present = 0
+        m_present = 0.0
         m_hours = 0.0
         m_base = 0.0
         m_extra = 0.0
 
         for att in att_by_month[m_val]:
-            if att.status == "Present" and att.hours_logged and att.hours_logged > 0:
-                m_present += 1
+            if att.hours_logged and att.hours_logged > 0:
+                m_present += 0.5 if att.hours_logged < 5 else 1.0
                 m_hours += att.hours_logged
                 effective_rate = att.hourly_rate if att.hourly_rate is not None else emp.hourly_rate
                 m_base += att.hours_logged * effective_rate
-                m_extra += extra_by_att.get(att.id, 0.0)
+            m_extra += extra_by_att.get(att.id, 0.0)
 
         m_absent = total_days - m_present
         m_bonus = bonus_by_month.get(month_str, 0.0)
