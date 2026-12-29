@@ -19,7 +19,9 @@ interface EmployeeDailyLogsViewProps {
   isCycleLocked: boolean;
   handleSaveConsistencyBonus: (employeeId: number, amount: number, note?: string) => Promise<boolean>;
   handleExportEmployeeExcel: () => void;
+  handleExportEmployeeYearlyExcel: (year: number) => void;
   handleExportEmployeePdf: () => void;
+  handleExportEmployeeYearlyPdf: (year: number) => void;
   onBackToAttendance: () => void;
 }
 
@@ -34,7 +36,9 @@ export default function EmployeeDailyLogsView({
   isCycleLocked,
   handleSaveConsistencyBonus,
   handleExportEmployeeExcel,
+  handleExportEmployeeYearlyExcel,
   handleExportEmployeePdf,
+  handleExportEmployeeYearlyPdf,
   onBackToAttendance,
 }: EmployeeDailyLogsViewProps) {
   const [viewMode, setViewMode] = useState<'daily' | 'yearly'>(() => {
@@ -274,44 +278,14 @@ export default function EmployeeDailyLogsView({
             </select>
           </div>
 
-          {/* Sort Controls */}
-          <div className="flex items-center space-x-2 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
-            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2">Sort:</label>
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                const field = e.target.value as SortField;
-                setSortBy(field);
-                setSortOrder(field === 'net_pay' ? 'desc' : 'asc');
-              }}
-              className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
-            >
-              <option value="date">Calendar Date</option>
-              <option value="status">Status</option>
-              <option value="net_pay">Net Daily Payout</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-              className="bg-[#111827] hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white rounded-xl p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors"
-              title={`Sort direction: ${sortOrder === 'asc' ? 'Ascending' : 'Descending'}`}
-            >
-              {sortOrder === 'asc' ? (
-                <ArrowUp className="h-4 w-4 text-indigo-400" />
-              ) : (
-                <ArrowDown className="h-4 w-4 text-indigo-400" />
-              )}
-            </button>
-          </div>
-
           {/* Exporter Controls */}
-          {selectedReportEmployeeId && employeeReport && (
+          {selectedReportEmployeeId && (viewMode === 'daily' ? employeeReport : yearlyReport) && (
             <div className="relative" ref={downloadMenuRef}>
               <button
                 type="button"
                 onClick={() => setShowDownloadMenu((prev) => !prev)}
                 className="flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold p-2.5 rounded-xl transition-colors min-h-[44px] min-w-[44px]"
-                title="Download Report (Excel / PDF)"
+                title={viewMode === 'daily' ? 'Download Daily Report (Excel / PDF)' : 'Download 12-Month Report (Excel / PDF)'}
                 aria-label="Download Report"
                 aria-expanded={showDownloadMenu}
               >
@@ -319,29 +293,37 @@ export default function EmployeeDailyLogsView({
               </button>
 
               {showDownloadMenu && (
-                <div className="absolute right-0 mt-2 w-44 bg-[#0d121f] border border-slate-800 rounded-2xl p-1.5 shadow-2xl z-30 animate-fade-in">
+                <div className="absolute right-0 mt-2 w-48 bg-[#0d121f] border border-slate-800 rounded-2xl p-1.5 shadow-2xl z-30 animate-fade-in">
                   <button
                     type="button"
                     onClick={() => {
                       setShowDownloadMenu(false);
-                      handleExportEmployeeExcel();
+                      if (viewMode === 'yearly') {
+                        handleExportEmployeeYearlyExcel(selectedYear);
+                      } else {
+                        handleExportEmployeeExcel();
+                      }
                     }}
                     className="w-full flex items-center space-x-2.5 px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 rounded-xl transition-colors"
                   >
                     <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
-                    <span>Excel (.xlsx)</span>
+                    <span>{viewMode === 'yearly' ? 'Excel - 12 Months (.xlsx)' : 'Excel - Daily (.xlsx)'}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => {
                       setShowDownloadMenu(false);
-                      handleExportEmployeePdf();
+                      if (viewMode === 'yearly') {
+                        handleExportEmployeeYearlyPdf(selectedYear);
+                      } else {
+                        handleExportEmployeePdf();
+                      }
                     }}
                     className="w-full flex items-center space-x-2.5 px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-indigo-500/15 hover:text-indigo-300 rounded-xl transition-colors"
                   >
                     <FileText className="h-4 w-4 text-indigo-400" />
-                    <span>PDF (.pdf)</span>
+                    <span>{viewMode === 'yearly' ? 'PDF - 12 Months (.pdf)' : 'PDF - Daily (.pdf)'}</span>
                   </button>
                 </div>
               )}
@@ -637,6 +619,48 @@ export default function EmployeeDailyLogsView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
+                  {Number(employeeReport.consistency_bonus || 0) > 0 && (
+                    <tr className="bg-cyan-500/5 border-b border-cyan-500/20">
+                      <td className="p-4 text-xs font-bold uppercase tracking-wider text-cyan-300">
+                        Consistency Bonus
+                      </td>
+                      <td className="p-4 text-xs font-mono text-cyan-300">
+                        {employeeReport.present_days} Days
+                      </td>
+                      <td className="p-4 text-sm text-slate-600 text-right">-</td>
+                      <td className="p-4 text-sm text-slate-600 text-right">-</td>
+                      <td className="p-4 text-sm text-slate-600 text-right">-</td>
+                      <td className="p-4 text-xs text-cyan-300">
+                        {employeeReport.consistency_bonus_note || 'End-of-month bonus'}
+                      </td>
+                      <td className="p-4 text-sm text-slate-600">-</td>
+                      <td className="p-4 text-sm font-bold text-cyan-300 text-right font-mono">
+                        +₹{Number(employeeReport.consistency_bonus).toFixed(2)}
+                      </td>
+                    </tr>
+                  )}
+                  <tr className="bg-slate-900/40 border-b-2 border-slate-700 font-bold">
+                    <td className="p-4 text-sm text-slate-300">TOTALS</td>
+                    <td className="p-4 text-xs font-mono text-emerald-400">
+                      {employeeReport.present_days} Days
+                    </td>
+                    <td className="p-4 text-sm text-slate-200 text-right font-mono">
+                      {Number(employeeReport.total_hours || 0).toFixed(2)} hrs
+                    </td>
+                    <td className="p-4 text-sm text-slate-500 text-right">-</td>
+                    <td className="p-4 text-sm text-slate-200 text-right font-mono">
+                      ₹{Number(employeeReport.total_base_pay || 0).toFixed(2)}
+                    </td>
+                    <td className="p-4 text-sm text-emerald-400 font-mono">
+                      +₹{Number(employeeReport.total_extra_work || 0).toFixed(2)}
+                    </td>
+                    <td className="p-4 text-sm text-amber-400 font-mono">
+                      -₹{Number(employeeReport.total_advances || 0).toFixed(2)}
+                    </td>
+                    <td className="p-4 text-base text-indigo-300 text-right font-mono bg-indigo-600/10">
+                      ₹{Number(employeeReport.total_net_payout || 0).toFixed(2)}
+                    </td>
+                  </tr>
                   {sortedDays.map((day: any) => (
                     <tr key={day.date} className="hover:bg-slate-900/20 transition-colors">
                       <td className="p-4 font-mono text-sm text-slate-300">

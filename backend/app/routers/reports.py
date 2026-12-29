@@ -326,6 +326,24 @@ def export_employee_excel_report(
     )
 
 
+@router.get("/api/employees/{employee_id}/yearly/excel")
+def export_employee_yearly_excel_report(
+    employee_id: int,
+    year: int = Query(..., ge=2000, le=2100, description="Calendar year YYYY"),
+    db: Session = Depends(get_db)
+):
+    """Generate and stream an individual employee's styled Excel 12-month summary report."""
+    report = get_employee_yearly_report(employee_id, year, db)
+    excel_file = report_generator.generate_employee_yearly_excel_report(report)
+
+    filename = f"Employee_Yearly_Report_{report.employee_id}_{year}.xlsx"
+    return StreamingResponse(
+        excel_file,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+
 @router.get("/api/employees/{employee_id}/attendance/pdf")
 def export_employee_pdf_report(
     employee_id: int, 
@@ -337,6 +355,24 @@ def export_employee_pdf_report(
     pdf_file = report_generator.generate_employee_pdf_report(report)
     
     filename = f"Employee_Report_{report.employee_id}_{month}.pdf"
+    return StreamingResponse(
+        pdf_file,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+
+@router.get("/api/employees/{employee_id}/yearly/pdf")
+def export_employee_yearly_pdf_report(
+    employee_id: int,
+    year: int = Query(..., ge=2000, le=2100, description="Calendar year YYYY"),
+    db: Session = Depends(get_db)
+):
+    """Generate and stream an individual employee's A4 PDF 12-month summary report."""
+    report = get_employee_yearly_report(employee_id, year, db)
+    pdf_file = report_generator.generate_employee_yearly_pdf_report(report)
+
+    filename = f"Employee_Yearly_Report_{report.employee_id}_{year}.pdf"
     return StreamingResponse(
         pdf_file,
         media_type="application/pdf",

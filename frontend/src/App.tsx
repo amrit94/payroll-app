@@ -720,24 +720,90 @@ export default function App() {
     }
   };
 
+  const downloadAuthenticatedFile = async (url: string, fallbackFilename: string) => {
+    try {
+      const res = await axios.get(url, { responseType: 'blob' });
+      const disposition = res.headers['content-disposition'] || '';
+      const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = filenameMatch?.[1] || fallbackFilename;
+
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err: any) {
+      let errMsg = "Failed to download report.";
+      if (err?.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.detail) errMsg = parsed.detail;
+        } catch {
+          // ignore blob parse errors
+        }
+      } else if (err?.response?.data?.detail) {
+        errMsg = err.response.data.detail;
+      }
+      showToast(errMsg, true);
+    }
+  };
+
   const handleExportExcel = () => {
-    window.open(`${API_BASE_URL}/api/reports/excel?month=${selectedMonth}`);
+    downloadAuthenticatedFile(
+      `${API_BASE_URL}/api/reports/excel?month=${selectedMonth}`,
+      `Payroll_Report_${selectedMonth}.xlsx`
+    );
   };
 
   const handleExportPdf = () => {
-    window.open(`${API_BASE_URL}/api/reports/pdf?month=${selectedMonth}`);
+    downloadAuthenticatedFile(
+      `${API_BASE_URL}/api/reports/pdf?month=${selectedMonth}`,
+      `Payroll_Report_${selectedMonth}.pdf`
+    );
   };
 
   const handleExportEmployeeExcel = () => {
-    if (selectedReportEmployeeId) {
-      window.open(`${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/attendance/excel?month=${selectedMonth}`);
-    }
+    if (!selectedReportEmployeeId) return;
+    const emp = employees.find((e) => e.id === selectedReportEmployeeId);
+    const empCode = emp?.employee_id || selectedReportEmployeeId;
+    downloadAuthenticatedFile(
+      `${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/attendance/excel?month=${selectedMonth}`,
+      `Employee_Report_${empCode}_${selectedMonth}.xlsx`
+    );
+  };
+
+  const handleExportEmployeeYearlyExcel = (year: number) => {
+    if (!selectedReportEmployeeId) return;
+    const emp = employees.find((e) => e.id === selectedReportEmployeeId);
+    const empCode = emp?.employee_id || selectedReportEmployeeId;
+    downloadAuthenticatedFile(
+      `${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/yearly/excel?year=${year}`,
+      `Employee_Yearly_Report_${empCode}_${year}.xlsx`
+    );
   };
 
   const handleExportEmployeePdf = () => {
-    if (selectedReportEmployeeId) {
-      window.open(`${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/attendance/pdf?month=${selectedMonth}`);
-    }
+    if (!selectedReportEmployeeId) return;
+    const emp = employees.find((e) => e.id === selectedReportEmployeeId);
+    const empCode = emp?.employee_id || selectedReportEmployeeId;
+    downloadAuthenticatedFile(
+      `${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/attendance/pdf?month=${selectedMonth}`,
+      `Employee_Report_${empCode}_${selectedMonth}.pdf`
+    );
+  };
+
+  const handleExportEmployeeYearlyPdf = (year: number) => {
+    if (!selectedReportEmployeeId) return;
+    const emp = employees.find((e) => e.id === selectedReportEmployeeId);
+    const empCode = emp?.employee_id || selectedReportEmployeeId;
+    downloadAuthenticatedFile(
+      `${API_BASE_URL}/api/employees/${selectedReportEmployeeId}/yearly/pdf?year=${year}`,
+      `Employee_Yearly_Report_${empCode}_${year}.pdf`
+    );
   };
 
   if (authLoading) {
@@ -863,7 +929,9 @@ export default function App() {
             isCycleLocked={isCycleLocked}
             handleSaveConsistencyBonus={handleSaveConsistencyBonus}
             handleExportEmployeeExcel={handleExportEmployeeExcel}
+            handleExportEmployeeYearlyExcel={handleExportEmployeeYearlyExcel}
             handleExportEmployeePdf={handleExportEmployeePdf}
+            handleExportEmployeeYearlyPdf={handleExportEmployeeYearlyPdf}
             onBackToAttendance={() => setActiveTab('attendance')}
           />
         )}

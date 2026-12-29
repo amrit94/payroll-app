@@ -83,7 +83,7 @@ export default function LoginView({ onLoginSuccess }: LoginViewProps) {
           <div className="inline-flex items-center justify-center p-3 bg-gradient-to-tr from-indigo-500/20 to-amber-500/20 rounded-2xl border border-slate-700/50 shadow-inner mb-2">
             <ShieldCheck className="h-8 w-8 text-amber-500" />
           </div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight">Payroll & Paddy portal</h2>
+          <h2 className="text-2xl font-extrabold text-white tracking-tight">Prasad Rice Mill</h2>
           <p className="text-xs text-slate-400">
             Enterprise Manager Identity & Security Gateway
           </p>

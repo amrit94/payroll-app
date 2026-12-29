@@ -20,7 +20,7 @@ if backend_config.MODE == "dev":
     seed_database()
 
 app = FastAPI(
-    title="Payroll Management API",
+    title="Prasad Rice Mill API",
     version="3.0",
     description="Decoupled backend engine for attendance tracking and payroll calculations."
 )

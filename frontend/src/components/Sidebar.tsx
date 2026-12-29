@@ -62,7 +62,7 @@ export default function Sidebar({
             <Sparkles className="h-5 w-5 text-white" />
           </div>
           <div className={`transition-all duration-200 lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
-            <h1 className="text-base md:text-lg font-bold tracking-tight text-white m-0 whitespace-nowrap">Payroll Ledger</h1>
+            <h1 className="text-base md:text-lg font-bold tracking-tight text-white m-0 whitespace-nowrap">Prasad Rice Mill</h1>
             <p className="text-[10px] text-indigo-400 font-medium uppercase tracking-wider whitespace-nowrap">SuperAdmin Hub</p>
           </div>
         </div>
