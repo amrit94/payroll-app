@@ -15,12 +15,21 @@ DATABASE_URL = backend_config.DATABASE_URL
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-# SQLite requires different arguments for threading
+# SQLite requires different arguments for threading; PostgreSQL/NeonDB benefits
+# from pre-ping and recycling to survive serverless idle disconnects.
 connect_args = {}
+engine_kwargs = {}
 if DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
+else:
+    engine_kwargs = {
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+    }
+    if "neon.tech" in DATABASE_URL and "sslmode=" not in DATABASE_URL:
+        connect_args["sslmode"] = "require"
 
-engine = create_engine(DATABASE_URL, connect_args=connect_args)
+engine = create_engine(DATABASE_URL, connect_args=connect_args, **engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
@@ -52,9 +61,9 @@ def ensure_schema_migrations():
         existing_cols = {col["name"] for col in inspector.get_columns("paddy_suppliers")}
         with engine.begin() as conn:
             if "is_contacted" not in existing_cols:
-                conn.execute(text("ALTER TABLE paddy_suppliers ADD COLUMN is_contacted BOOLEAN NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE paddy_suppliers ADD COLUMN is_contacted BOOLEAN NOT NULL DEFAULT FALSE"))
             if "more_available" not in existing_cols:
-                conn.execute(text("ALTER TABLE paddy_suppliers ADD COLUMN more_available BOOLEAN NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE paddy_suppliers ADD COLUMN more_available BOOLEAN NOT NULL DEFAULT FALSE"))
 
             if "paddy_supplier_yearly_statuses" in table_names:
                 existing_yearly_count = conn.execute(
@@ -63,7 +72,7 @@ def ensure_schema_migrations():
                 if existing_yearly_count == 0:
                     current_year = __import__("datetime").date.today().year
                     rows = conn.execute(
-                        text("SELECT id, is_contacted, more_available FROM paddy_suppliers WHERE is_contacted = 1 OR more_available = 1")
+                        text("SELECT id, is_contacted, more_available FROM paddy_suppliers WHERE is_contacted = TRUE OR more_available = TRUE")
                     ).fetchall()
                     for row in rows:
                         conn.execute(
