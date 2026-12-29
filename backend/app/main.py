@@ -9,7 +9,7 @@ import config as backend_config
 
 from .database import engine, Base, ensure_schema_migrations
 from .seed import seed_database
-from .routers import auth, employees, attendance, advances, cycles, reports, audit, paddy
+from .routers import auth, employees, attendance, advances, cycles, reports, audit, paddy, expenses
 
 # Initialize database tables and apply lightweight column migrations
 Base.metadata.create_all(bind=engine)
@@ -62,3 +62,4 @@ app.include_router(cycles.router)
 app.include_router(reports.router)
 app.include_router(audit.router)
 app.include_router(paddy.router)
+app.include_router(expenses.router)

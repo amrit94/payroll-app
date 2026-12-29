@@ -14,6 +14,7 @@ import AttendanceLedgerView from './components/AttendanceLedgerView';
 import MonthlySnapshotView from './components/MonthlySnapshotView';
 import EmployeeDailyLogsView from './components/EmployeeDailyLogsView';
 import PaddyVendorsView from './components/PaddyVendorsView';
+import ExpensesView from './components/ExpensesView';
 import DocsView from './components/DocsView';
 import ActivitySidebar from './components/ActivitySidebar';
 import { 
@@ -67,16 +68,16 @@ export default function App() {
   };
 
   // Navigation & Date contexts
-  const getTabFromHash = (): 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs' => {
+  const getTabFromHash = (): 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'expenses' | 'docs' => {
     const hash = window.location.hash.replace('#/', '');
     const cleanTab = hash.split('?')[0];
-    if (['dashboard', 'attendance', 'monthly_snapshot', 'emp_reports', 'paddy_vendors', 'paddy_compare', 'docs'].includes(cleanTab)) {
+    if (['dashboard', 'attendance', 'monthly_snapshot', 'emp_reports', 'paddy_vendors', 'paddy_compare', 'expenses', 'docs'].includes(cleanTab)) {
       return cleanTab as any;
     }
     return 'dashboard';
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs'>(getTabFromHash());
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'expenses' | 'docs'>(getTabFromHash());
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -141,7 +142,7 @@ export default function App() {
   useEffect(() => {
     if (activeTab === 'attendance') {
       setHashParams({ date: selectedDate, month: null });
-    } else if (activeTab === 'emp_reports' || activeTab === 'monthly_snapshot' || activeTab === 'dashboard') {
+    } else if (activeTab === 'emp_reports' || activeTab === 'monthly_snapshot' || activeTab === 'dashboard' || activeTab === 'expenses') {
       setHashParams({ month: selectedMonth, date: null });
     }
   }, [activeTab, selectedMonth, selectedDate]);
@@ -836,7 +837,7 @@ export default function App() {
       />
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 p-6 md:p-8 md:ml-16 md:mr-16 lg:ml-0 lg:mr-0 overflow-y-auto">
+      <main className="flex-1 p-[10px] sm:p-6 md:p-8 md:ml-16 md:mr-16 lg:ml-0 lg:mr-0 overflow-y-auto">
         
         {/* TOAST ALERTS */}
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[100] w-[calc(100%-2rem)] max-w-lg space-y-3 pointer-events-none">
@@ -932,6 +933,7 @@ export default function App() {
             handleExportEmployeeYearlyExcel={handleExportEmployeeYearlyExcel}
             handleExportEmployeePdf={handleExportEmployeePdf}
             handleExportEmployeeYearlyPdf={handleExportEmployeeYearlyPdf}
+            onEditEmployee={handleOpenEditEmployee}
             onBackToAttendance={() => setActiveTab('attendance')}
           />
         )}
@@ -941,6 +943,16 @@ export default function App() {
           <PaddyVendorsView 
             isCompareMode={activeTab === 'paddy_compare'}
             onToggleCompareMode={(compare) => setActiveTab(compare ? 'paddy_compare' : 'paddy_vendors')}
+            addMutationLog={addMutationLog}
+            showToast={showToast}
+          />
+        )}
+
+        {/* 7.5 STANDALONE BUSINESS EXPENSES */}
+        {activeTab === 'expenses' && (
+          <ExpensesView
+            selectedMonth={selectedMonth}
+            setSelectedMonth={setSelectedMonth}
             addMutationLog={addMutationLog}
             showToast={showToast}
           />

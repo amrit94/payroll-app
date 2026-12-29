@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Award, Check, Download, FileSpreadsheet, FileText, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Award, Check, Download, FileSpreadsheet, FileText, LayoutGrid, List, Pencil, X } from 'lucide-react';
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
 import { getHashParam, setHashParams } from '../urlState';
@@ -22,6 +22,7 @@ interface EmployeeDailyLogsViewProps {
   handleExportEmployeeYearlyExcel: (year: number) => void;
   handleExportEmployeePdf: () => void;
   handleExportEmployeeYearlyPdf: (year: number) => void;
+  onEditEmployee: (emp: Employee) => void;
   onBackToAttendance: () => void;
 }
 
@@ -39,11 +40,21 @@ export default function EmployeeDailyLogsView({
   handleExportEmployeeYearlyExcel,
   handleExportEmployeePdf,
   handleExportEmployeeYearlyPdf,
+  onEditEmployee,
   onBackToAttendance,
 }: EmployeeDailyLogsViewProps) {
   const [viewMode, setViewMode] = useState<'daily' | 'yearly'>(() => {
     return getHashParam('mode') === 'yearly' ? 'yearly' : 'daily';
   });
+  const [layoutMode, setLayoutMode] = useState<'list' | 'grid'>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return 'grid';
+    }
+    return 'list';
+  });
+  const handleSetLayoutMode = (mode: 'list' | 'grid') => {
+    setLayoutMode(mode);
+  };
   const [selectedYear, setSelectedYear] = useState<number>(() => {
     const parsed = Number(getHashParam('year'));
     if (!Number.isNaN(parsed) && parsed >= 2000 && parsed <= 2100) return parsed;
@@ -99,6 +110,11 @@ export default function EmployeeDailyLogsView({
     loadYearly();
     return () => { active = false; };
   }, [viewMode, selectedReportEmployeeId, selectedYear]);
+
+  const selectedEmployee = useMemo(
+    () => employees.find((emp) => emp.id === selectedReportEmployeeId) || null,
+    [employees, selectedReportEmployeeId]
+  );
 
   const now = new Date();
   const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -206,16 +222,16 @@ export default function EmployeeDailyLogsView({
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Daily Attendance Ledger</span>
           </button>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Employee Daily Logs</h2>
+          <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white">Employee Daily Logs</h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
           {/* Daily / 12 Months Toggle */}
-          <div className="inline-flex items-center bg-slate-900/60 p-1 rounded-2xl border border-slate-800">
+          <div className="inline-flex items-center flex-shrink-0 bg-slate-900/60 p-1 rounded-xl sm:rounded-2xl border border-slate-800 h-[38px] sm:h-auto">
             <button
               type="button"
               onClick={() => setViewMode('daily')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors min-h-[38px] ${
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold transition-colors sm:min-h-[38px] ${
                 viewMode === 'daily'
                   ? 'bg-indigo-600 text-white'
                   : 'text-slate-400 hover:text-white'
@@ -226,7 +242,7 @@ export default function EmployeeDailyLogsView({
             <button
               type="button"
               onClick={() => setViewMode('yearly')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors min-h-[38px] ${
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold transition-colors sm:min-h-[38px] whitespace-nowrap ${
                 viewMode === 'yearly'
                   ? 'bg-indigo-600 text-white'
                   : 'text-slate-400 hover:text-white'
@@ -238,22 +254,22 @@ export default function EmployeeDailyLogsView({
 
           {/* Month or Year Selection Control */}
           {viewMode === 'daily' ? (
-            <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
+            <div className="flex items-center flex-1 sm:flex-initial min-w-0 bg-slate-900/50 p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-slate-800 h-[38px] sm:h-auto">
               <input
                 type="month"
                 value={selectedMonth}
                 onChange={(e) => {
                   if (e.target.value) setSelectedMonth(e.target.value);
                 }}
-                className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+                className="w-full min-w-0 bg-[#111827] border border-slate-700 text-slate-100 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 h-full sm:min-h-[44px]"
               />
             </div>
           ) : (
-            <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
+            <div className="flex items-center flex-1 sm:flex-initial min-w-0 bg-slate-900/50 p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-slate-800 h-[38px] sm:h-auto">
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px] min-w-[100px]"
+                className="w-full min-w-0 bg-[#111827] border border-slate-700 text-slate-100 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 h-full sm:min-h-[44px] sm:min-w-[100px]"
               >
                 {[selectedYear - 2, selectedYear - 1, selectedYear, selectedYear + 1].map((y) => (
                   <option key={y} value={y}>{y}</option>
@@ -262,12 +278,46 @@ export default function EmployeeDailyLogsView({
             </div>
           )}
 
-          {/* Employee Selection Control */}
-          <div className="flex items-center space-x-3 bg-slate-900/50 p-2 rounded-2xl border border-slate-800">
+          {/* List / Grid Layout Toggle */}
+          <div
+            className="flex items-center flex-shrink-0 bg-slate-900/50 border border-slate-800 rounded-xl sm:rounded-2xl p-1 h-[38px] sm:h-auto sm:min-h-[44px]"
+            role="group"
+            aria-label="Logs view mode"
+          >
+            <button
+              type="button"
+              onClick={() => handleSetLayoutMode('list')}
+              className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl transition-all ${
+                layoutMode === 'list'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="List (Table) View"
+              aria-label="List (Table) View"
+            >
+              <List className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetLayoutMode('grid')}
+              className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl transition-all ${
+                layoutMode === 'grid'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Grid (Cards) View"
+              aria-label="Grid (Cards) View"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            </button>
+          </div>
+
+          {/* Employee Selection & Exporter Controls (Row 2 on mobile) */}
+          <div className="flex items-center space-x-1.5 sm:space-x-2 w-full sm:w-auto bg-slate-900/50 p-1 sm:p-2 rounded-xl sm:rounded-2xl border border-slate-800">
             <select
               value={selectedReportEmployeeId || ""}
               onChange={(e) => setSelectedReportEmployeeId(Number(e.target.value))}
-              className="bg-[#111827] border border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px] min-w-[200px]"
+              className="flex-1 min-w-0 bg-[#111827] border border-slate-700 text-slate-100 rounded-lg sm:rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 h-[32px] sm:min-h-[44px] sm:min-w-[200px]"
             >
               <option value="" disabled>-- Select Employee --</option>
               {employees.map((emp) => (
@@ -276,59 +326,71 @@ export default function EmployeeDailyLogsView({
                 </option>
               ))}
             </select>
-          </div>
-
-          {/* Exporter Controls */}
-          {selectedReportEmployeeId && (viewMode === 'daily' ? employeeReport : yearlyReport) && (
-            <div className="relative" ref={downloadMenuRef}>
+            {selectedEmployee && (
               <button
                 type="button"
-                onClick={() => setShowDownloadMenu((prev) => !prev)}
-                className="flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold p-2.5 rounded-xl transition-colors min-h-[44px] min-w-[44px]"
-                title={viewMode === 'daily' ? 'Download Daily Report (Excel / PDF)' : 'Download 12-Month Report (Excel / PDF)'}
-                aria-label="Download Report"
-                aria-expanded={showDownloadMenu}
+                onClick={() => onEditEmployee(selectedEmployee)}
+                className="inline-flex items-center justify-center sm:space-x-1.5 px-2 sm:px-3 py-1.5 sm:py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg sm:rounded-xl transition-all text-xs font-bold h-[32px] min-w-[32px] sm:min-h-[44px] border border-slate-700/70 flex-shrink-0"
+                title={`Edit details for ${selectedEmployee.name}`}
+                aria-label={`Edit details for ${selectedEmployee.name}`}
               >
-                <Download className="h-5 w-5" />
+                <Pencil className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Edit</span>
               </button>
+            )}
 
-              {showDownloadMenu && (
-                <div className="absolute right-0 mt-2 w-48 bg-[#0d121f] border border-slate-800 rounded-2xl p-1.5 shadow-2xl z-30 animate-fade-in">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDownloadMenu(false);
-                      if (viewMode === 'yearly') {
-                        handleExportEmployeeYearlyExcel(selectedYear);
-                      } else {
-                        handleExportEmployeeExcel();
-                      }
-                    }}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 rounded-xl transition-colors"
-                  >
-                    <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
-                    <span>{viewMode === 'yearly' ? 'Excel - 12 Months (.xlsx)' : 'Excel - Daily (.xlsx)'}</span>
-                  </button>
+            {/* Exporter Controls */}
+            {selectedReportEmployeeId && (viewMode === 'daily' ? employeeReport : yearlyReport) && (
+              <div className="relative flex-shrink-0" ref={downloadMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowDownloadMenu((prev) => !prev)}
+                  className="flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg sm:rounded-xl transition-colors h-[32px] w-[32px] sm:min-h-[44px] sm:min-w-[44px]"
+                  title={viewMode === 'daily' ? 'Download Daily Report (Excel / PDF)' : 'Download 12-Month Report (Excel / PDF)'}
+                  aria-label="Download Report"
+                  aria-expanded={showDownloadMenu}
+                >
+                  <Download className="h-4 w-4 sm:h-5 sm:w-5" />
+                </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDownloadMenu(false);
-                      if (viewMode === 'yearly') {
-                        handleExportEmployeeYearlyPdf(selectedYear);
-                      } else {
-                        handleExportEmployeePdf();
-                      }
-                    }}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-indigo-500/15 hover:text-indigo-300 rounded-xl transition-colors"
-                  >
-                    <FileText className="h-4 w-4 text-indigo-400" />
-                    <span>{viewMode === 'yearly' ? 'PDF - 12 Months (.pdf)' : 'PDF - Daily (.pdf)'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+                {showDownloadMenu && (
+                  <div className="absolute right-0 mt-2 w-48 bg-[#0d121f] border border-slate-800 rounded-2xl p-1.5 shadow-2xl z-30 animate-fade-in">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDownloadMenu(false);
+                        if (viewMode === 'yearly') {
+                          handleExportEmployeeYearlyExcel(selectedYear);
+                        } else {
+                          handleExportEmployeeExcel();
+                        }
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 rounded-xl transition-colors"
+                    >
+                      <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
+                      <span>{viewMode === 'yearly' ? 'Excel - 12 Months (.xlsx)' : 'Excel - Daily (.xlsx)'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDownloadMenu(false);
+                        if (viewMode === 'yearly') {
+                          handleExportEmployeeYearlyPdf(selectedYear);
+                        } else {
+                          handleExportEmployeePdf();
+                        }
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-indigo-500/15 hover:text-indigo-300 rounded-xl transition-colors"
+                    >
+                      <FileText className="h-4 w-4 text-indigo-400" />
+                      <span>{viewMode === 'yearly' ? 'PDF - 12 Months (.pdf)' : 'PDF - Daily (.pdf)'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -343,44 +405,117 @@ export default function EmployeeDailyLogsView({
           </div>
         ) : (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              <div className="glass p-5 rounded-3xl">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Attendance ({yearlyReport.year})</span>
-                <div className="mt-2 space-y-1 font-mono text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Present</span>
-                    <span className="font-bold text-emerald-400">{yearlyReport.total_present_days}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Absent</span>
-                    <span className="font-bold text-rose-400">{yearlyReport.total_absent_days}</span>
-                  </div>
+            <div className="flex flex-nowrap overflow-x-auto gap-2 pb-1">
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[140px] flex-shrink-0 flex flex-col justify-between">
+                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Attendance</span>
+                <div className="mt-1 flex items-center gap-2 font-mono tabular-nums text-[11px] whitespace-nowrap">
+                  <span className="text-slate-400 font-sans">P:<b className="font-mono text-emerald-400 ml-0.5">{yearlyReport.total_present_days}</b></span>
+                  <span className="text-slate-400 font-sans">A:<b className="font-mono text-rose-400 ml-0.5">{yearlyReport.total_absent_days}</b></span>
+                  <span className="text-slate-400 font-sans">T:<b className="font-mono text-white ml-0.5">{yearlyReport.total_present_days + yearlyReport.total_absent_days}</b></span>
                 </div>
               </div>
-              <div className="glass p-5 rounded-3xl">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Total Hours</span>
-                <div className="text-2xl font-extrabold text-indigo-400 mt-1.5 font-mono">{yearlyReport.total_hours.toFixed(2)}</div>
-              </div>
-              <div className="glass p-5 rounded-3xl">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Base Pay</span>
-                <div className="text-2xl font-extrabold text-slate-200 mt-1.5 font-mono">₹{yearlyReport.total_base_pay.toFixed(2)}</div>
-              </div>
-              <div className="glass p-5 rounded-3xl">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Extra + Bonus</span>
-                <div className="text-2xl font-extrabold text-emerald-400 mt-1.5 font-mono">
-                  +₹{(yearlyReport.total_extra_work + yearlyReport.total_consistency_bonus).toFixed(2)}
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
+                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Hours</span>
+                <div className="text-sm font-extrabold text-indigo-400 mt-1 font-mono tabular-nums whitespace-nowrap">
+                  {Number(yearlyReport.total_hours || 0).toFixed(1)}h
                 </div>
               </div>
-              <div className="glass p-5 rounded-3xl">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Advances</span>
-                <div className="text-2xl font-extrabold text-amber-400 mt-1.5 font-mono">-₹{yearlyReport.total_advances.toFixed(2)}</div>
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
+                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Base Pay</span>
+                <div className="text-sm font-extrabold text-slate-100 mt-1 font-mono tabular-nums whitespace-nowrap">
+                  ₹{Math.round(Number(yearlyReport.total_base_pay || 0)).toLocaleString()}
+                </div>
               </div>
-              <div className="glass p-5 rounded-3xl bg-indigo-900/15 border border-indigo-500/20">
-                <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Yearly Net Payout</span>
-                <div className="text-2xl font-extrabold text-white mt-1.5 font-mono">₹{yearlyReport.total_net_payout.toFixed(2)}</div>
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
+                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Extra Work</span>
+                <div className="text-sm font-extrabold text-emerald-400 mt-1 font-mono tabular-nums whitespace-nowrap">
+                  +₹{Math.round(Number(yearlyReport.total_extra_work || 0)).toLocaleString()}
+                </div>
+              </div>
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between border border-cyan-500/25">
+                <span className="text-[9px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1 whitespace-nowrap">
+                  <Award className="h-2.5 w-2.5 flex-shrink-0" />
+                  <span>Bonus</span>
+                </span>
+                <div className="text-sm font-extrabold text-cyan-300 mt-1 font-mono tabular-nums whitespace-nowrap">
+                  +₹{Math.round(Number(yearlyReport.total_consistency_bonus || 0)).toLocaleString()}
+                </div>
+              </div>
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[116px] flex-shrink-0 flex flex-col justify-between border border-indigo-500/20 bg-indigo-500/5">
+                <span className="text-[9px] uppercase font-bold text-indigo-300 tracking-wider whitespace-nowrap">Net Yearly Payout</span>
+                <div className="text-sm font-extrabold text-white mt-1 font-mono tabular-nums whitespace-nowrap">
+                  ₹{Math.round(
+                    Number(yearlyReport.total_base_pay || 0) +
+                    Number(yearlyReport.total_extra_work || 0) +
+                    Number(yearlyReport.total_consistency_bonus || 0)
+                  ).toLocaleString()}
+                </div>
+              </div>
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
+                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Cash Adv</span>
+                <div className="text-sm font-extrabold text-amber-400 mt-1 font-mono tabular-nums whitespace-nowrap">
+                  -₹{Math.round(Number(yearlyReport.total_advances || 0)).toLocaleString()}
+                </div>
+              </div>
+
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between bg-indigo-900/20 border border-indigo-500/30">
+                <span className="text-[9px] uppercase font-bold text-indigo-300 tracking-wider whitespace-nowrap">Balance</span>
+                <div className="text-sm font-extrabold text-white mt-1 font-mono tabular-nums whitespace-nowrap">
+                  ₹{Math.round(Number(yearlyReport.total_net_payout || 0)).toLocaleString()}
+                </div>
               </div>
             </div>
 
+            {layoutMode === 'grid' ? (
+              <div className="space-y-3">
+                <div className="glass rounded-2xl px-4 py-3 flex items-center justify-between border border-indigo-500/30 bg-indigo-600/10">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Totals</span>
+                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      {yearlyReport.total_present_days}d
+                    </span>
+                  </div>
+                  <span className="font-mono text-base font-extrabold text-indigo-300">
+                    ₹{Number(yearlyReport.total_net_payout || 0).toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {yearlyReport.months.map((m: any) => (
+                    <button
+                      key={m.month}
+                      type="button"
+                      onClick={() => {
+                        setSelectedMonth(m.month);
+                        setViewMode('daily');
+                      }}
+                      className="glass rounded-2xl px-4 py-3 grid grid-cols-[minmax(0,1fr)_56px_92px] items-center gap-2 border border-slate-800/80 hover:border-indigo-500/40 transition-all text-left w-full"
+                      title={`View daily logs for ${m.month_label} ${yearlyReport.year}`}
+                    >
+                      <span className="text-sm font-bold text-white truncate">
+                        {m.month_label} {yearlyReport.year}
+                      </span>
+
+                      <div className="flex justify-center">
+                        <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
+                          {m.present_days}d
+                        </span>
+                      </div>
+
+                      <span className="font-mono text-sm font-extrabold text-indigo-300 text-right whitespace-nowrap tabular-nums">
+                        ₹{m.net_payout.toFixed(2)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div className="glass rounded-3xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -439,6 +574,7 @@ export default function EmployeeDailyLogsView({
                 </table>
               </div>
             </div>
+            )}
           </div>
         )
       ) : reportLoading ? (
@@ -453,7 +589,7 @@ export default function EmployeeDailyLogsView({
         <>
           {/* Individual statistics panels */}
           <div className="flex flex-nowrap overflow-x-auto gap-2 pb-1">
-            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[122px] flex flex-col justify-between">
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[140px] flex-shrink-0 flex flex-col justify-between">
               <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Attendance</span>
               {(() => {
                 const totalDays = employeeReport.days.length;
@@ -472,21 +608,21 @@ export default function EmployeeDailyLogsView({
               })()}
             </div>
 
-            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
               <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Hours</span>
               <div className="text-sm font-extrabold text-indigo-400 mt-1 font-mono tabular-nums whitespace-nowrap">
                 {employeeReport.total_hours.toFixed(1)}h
               </div>
             </div>
 
-            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
               <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Base Pay</span>
               <div className="text-sm font-extrabold text-slate-100 mt-1 font-mono tabular-nums whitespace-nowrap">
                 ₹{Math.round(Number(employeeReport.total_base_pay || 0)).toLocaleString()}
               </div>
             </div>
 
-            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex flex-col justify-between">
+            <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[96px] flex-shrink-0 flex flex-col justify-between">
               <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider whitespace-nowrap">Extra Work</span>
               <div className="text-sm font-extrabold text-emerald-400 mt-1 font-mono tabular-nums whitespace-nowrap">
                 +₹{Math.round(Number(employeeReport.total_extra_work || 0)).toLocaleString()}
@@ -494,7 +630,7 @@ export default function EmployeeDailyLogsView({
             </div>
 
             {hasMonthEnded && (
-              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[140px] flex flex-col justify-between border border-cyan-500/25">
+              <div className="glass px-2.5 py-2 rounded-xl flex-1 min-w-[140px] flex-shrink-0 flex flex-col justify-between border border-cyan-500/25">
                 <span className="text-[9px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1 whitespace-nowrap">
                   <Award className="h-2.5 w-2.5 flex-shrink-0" />
                   <span>Bonus</span>
@@ -575,7 +711,71 @@ export default function EmployeeDailyLogsView({
             </div>
           </div>
 
-          {/* Day-by-day table */}
+          {/* Day-by-day table or compact grid */}
+          {layoutMode === 'grid' ? (
+            <div className="space-y-3">
+              <div className="glass rounded-2xl px-4 py-3 flex items-center justify-between border border-indigo-500/30 bg-indigo-600/10">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Totals</span>
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    {employeeReport.present_days}d
+                  </span>
+                </div>
+                <span className="font-mono text-base font-extrabold text-indigo-300">
+                  ₹{Number(employeeReport.total_net_payout || 0).toFixed(2)}
+                </span>
+              </div>
+
+              {Number(employeeReport.consistency_bonus || 0) > 0 && (
+                <div className="glass rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border border-cyan-500/25 bg-cyan-500/5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                    Consistency Bonus
+                  </span>
+                  <span className="font-mono text-sm font-extrabold text-cyan-300">
+                    +₹{Number(employeeReport.consistency_bonus).toFixed(2)}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {sortedDays.map((day: any) => (
+                  <div
+                    key={day.date}
+                    className="glass rounded-2xl px-4 py-3 grid grid-cols-[minmax(0,1fr)_76px_88px] items-center gap-2 border border-slate-800/80"
+                  >
+                    <span className="font-mono text-xs font-semibold text-slate-300 whitespace-nowrap">
+                      {new Date(day.date).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: '2-digit',
+                        weekday: 'short',
+                        timeZone: 'UTC',
+                      })}
+                    </span>
+
+                    <div className="flex justify-center">
+                      {day.status === 'Present' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
+                          Present
+                        </span>
+                      ) : day.status === 'Half Day' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20 whitespace-nowrap">
+                          Half Day
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 whitespace-nowrap">
+                          Absent
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="font-mono text-sm font-extrabold text-white text-right whitespace-nowrap tabular-nums">
+                      ₹{day.net_pay.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
           <div className="glass rounded-3xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -740,6 +940,7 @@ export default function EmployeeDailyLogsView({
               </table>
             </div>
           </div>
+          )}
         </>
       )}
     </div>

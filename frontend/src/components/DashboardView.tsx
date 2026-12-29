@@ -31,7 +31,7 @@ export default function DashboardView({
     <div className="space-y-6 animate-slide-up">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Dashboard Overview</h2>
+          <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white">Dashboard Overview</h2>
           <p className="text-sm text-slate-400">Payroll aggregation and tracking for active cycle: <b>{selectedMonth}</b></p>
         </div>
       </div>

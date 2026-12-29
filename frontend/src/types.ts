@@ -68,7 +68,7 @@ export interface ActivityLog {
   id: string;
   timestamp: string;
   action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOCK' | 'ERROR';
-  entity: 'Employee' | 'Attendance' | 'Cash Advance' | 'Cycle' | 'Supplier' | 'Delivery' | 'Consistency Bonus';
+  entity: 'Employee' | 'Attendance' | 'Cash Advance' | 'Cycle' | 'Supplier' | 'Delivery' | 'Consistency Bonus' | 'Expense';
   message: string;
 }
 
@@ -129,4 +129,44 @@ export interface PaddySupplierYoYReport {
 export interface PaddyProcurementAnalytics {
   active_year: number;
   total_combined_volume: number;
+}
+
+export type ExpensePaymentMethod = 'Cash' | 'UPI' | 'Bank Transfer' | 'Cheque' | 'Other';
+export type ExpensePaymentStatus = 'Paid' | 'Pending';
+
+export interface ExpenseCategory {
+  id: number;
+  name: string;
+  created_at: string;
+}
+
+export interface Expense {
+  id: number;
+  date: string;
+  category: string;
+  amount: number;
+  payment_method: ExpensePaymentMethod;
+  paid_to?: string | null;
+  description?: string | null;
+  payment_status: ExpensePaymentStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExpenseCategoryBreakdown {
+  category: string;
+  total_amount: number;
+  count: number;
+  percentage: number;
+}
+
+export interface ExpenseSummary {
+  month?: string | null;
+  total_amount: number;
+  paid_amount: number;
+  pending_amount: number;
+  count: number;
+  top_category?: string | null;
+  top_category_amount: number;
+  categories: ExpenseCategoryBreakdown[];
 }

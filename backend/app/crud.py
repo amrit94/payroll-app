@@ -1033,3 +1033,254 @@ def verify_otp(db: Session, email: str, otp: str) -> bool:
         return True
     return False
 
+
+# --- Standalone Business Expense Tracker ---
+
+DEFAULT_EXPENSE_CATEGORIES = [
+    "Electricity",
+    "Diesel / Fuel",
+    "Maintenance & Repairs",
+    "Transport / Freight",
+    "Packaging / Bags",
+    "Rent / Utilities",
+    "Office / Misc",
+]
+
+VALID_PAYMENT_METHODS = {"Cash", "UPI", "Bank Transfer", "Cheque", "Other"}
+VALID_PAYMENT_STATUSES = {"Paid", "Pending"}
+
+
+def ensure_default_expense_categories(db: Session) -> None:
+    existing = {
+        row[0].strip().lower()
+        for row in db.query(models.ExpenseCategory.name).all()
+    }
+    added = False
+    for name in DEFAULT_EXPENSE_CATEGORIES:
+        if name.lower() not in existing:
+            db.add(models.ExpenseCategory(name=name))
+            existing.add(name.lower())
+            added = True
+    if added:
+        db.commit()
+
+
+def _ensure_expense_category_exists(db: Session, category_name: str) -> str:
+    clean_name = category_name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Expense category cannot be empty")
+    existing = (
+        db.query(models.ExpenseCategory)
+        .filter(models.ExpenseCategory.name.ilike(clean_name))
+        .first()
+    )
+    if existing:
+        return existing.name
+    new_cat = models.ExpenseCategory(name=clean_name)
+    db.add(new_cat)
+    db.flush()
+    return new_cat.name
+
+
+def get_expense_categories(db: Session) -> List[models.ExpenseCategory]:
+    ensure_default_expense_categories(db)
+    return db.query(models.ExpenseCategory).order_by(models.ExpenseCategory.name.asc()).all()
+
+
+def create_expense_category(db: Session, category: schemas.ExpenseCategoryCreate) -> models.ExpenseCategory:
+    clean_name = category.name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Category name cannot be empty")
+    existing = (
+        db.query(models.ExpenseCategory)
+        .filter(models.ExpenseCategory.name.ilike(clean_name))
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail=f"Category '{existing.name}' already exists")
+    db_cat = models.ExpenseCategory(name=clean_name)
+    db.add(db_cat)
+    db.commit()
+    db.refresh(db_cat)
+    create_audit_log(db, "CREATE", "Expense", f"Added expense category '{db_cat.name}'")
+    return db_cat
+
+
+def delete_expense_category(db: Session, category_id: int) -> None:
+    db_cat = db.query(models.ExpenseCategory).filter(models.ExpenseCategory.id == category_id).first()
+    if not db_cat:
+        raise HTTPException(status_code=404, detail="Expense category not found")
+    in_use = db.query(models.Expense).filter(models.Expense.category == db_cat.name).first()
+    if in_use:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete category '{db_cat.name}' because expenses use it",
+        )
+    name = db_cat.name
+    db.delete(db_cat)
+    db.commit()
+    create_audit_log(db, "DELETE", "Expense", f"Deleted expense category '{name}'")
+
+
+def _month_date_bounds(month: str):
+    try:
+        year_str, month_str = month.split("-")
+        year = int(year_str)
+        mon = int(month_str)
+        start = date(year, mon, 1)
+        if mon == 12:
+            end = date(year + 1, 1, 1)
+        else:
+            end = date(year, mon + 1, 1)
+        return start, end
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid month format. Expected YYYY-MM")
+
+
+def get_expenses(
+    db: Session,
+    month: Optional[str] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    category: Optional[str] = None,
+    payment_method: Optional[str] = None,
+    payment_status: Optional[str] = None,
+    search: Optional[str] = None,
+) -> List[models.Expense]:
+    query = db.query(models.Expense)
+    if month:
+        start, end = _month_date_bounds(month)
+        query = query.filter(models.Expense.date >= start, models.Expense.date < end)
+    if start_date:
+        query = query.filter(models.Expense.date >= start_date)
+    if end_date:
+        query = query.filter(models.Expense.date <= end_date)
+    if category:
+        query = query.filter(models.Expense.category == category)
+    if payment_method:
+        query = query.filter(models.Expense.payment_method == payment_method)
+    if payment_status:
+        query = query.filter(models.Expense.payment_status == payment_status)
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        query = query.filter(
+            (models.Expense.paid_to.ilike(pattern))
+            | (models.Expense.description.ilike(pattern))
+            | (models.Expense.category.ilike(pattern))
+        )
+    return query.order_by(models.Expense.date.desc(), models.Expense.id.desc()).all()
+
+
+def get_expense_summary(
+    db: Session,
+    month: Optional[str] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+) -> schemas.ExpenseSummaryResponse:
+    rows = get_expenses(db, month=month, start_date=start_date, end_date=end_date)
+    total_amount = round(sum(r.amount for r in rows), 2)
+    paid_amount = round(sum(r.amount for r in rows if r.payment_status == "Paid"), 2)
+    pending_amount = round(sum(r.amount for r in rows if r.payment_status == "Pending"), 2)
+
+    by_cat = {}
+    for r in rows:
+        entry = by_cat.setdefault(r.category, {"total": 0.0, "count": 0})
+        entry["total"] += r.amount
+        entry["count"] += 1
+
+    categories = [
+        schemas.ExpenseCategoryBreakdown(
+            category=cat,
+            total_amount=round(data["total"], 2),
+            count=data["count"],
+            percentage=round((data["total"] / total_amount) * 100.0, 1) if total_amount > 0 else 0.0,
+        )
+        for cat, data in sorted(by_cat.items(), key=lambda kv: kv[1]["total"], reverse=True)
+    ]
+
+    top_category = categories[0].category if categories else None
+    top_category_amount = categories[0].total_amount if categories else 0.0
+
+    return schemas.ExpenseSummaryResponse(
+        month=month,
+        total_amount=total_amount,
+        paid_amount=paid_amount,
+        pending_amount=pending_amount,
+        count=len(rows),
+        top_category=top_category,
+        top_category_amount=top_category_amount,
+        categories=categories,
+    )
+
+
+def create_expense(db: Session, expense: schemas.ExpenseCreate) -> models.Expense:
+    if expense.payment_method not in VALID_PAYMENT_METHODS:
+        raise HTTPException(status_code=400, detail=f"Invalid payment method: {expense.payment_method}")
+    if expense.payment_status not in VALID_PAYMENT_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid payment status: {expense.payment_status}")
+
+    canonical_category = _ensure_expense_category_exists(db, expense.category)
+    db_expense = models.Expense(
+        date=expense.date,
+        category=canonical_category,
+        amount=round(float(expense.amount), 2),
+        payment_method=expense.payment_method,
+        paid_to=expense.paid_to.strip() if expense.paid_to else None,
+        description=expense.description.strip() if expense.description else None,
+        payment_status=expense.payment_status,
+    )
+    db.add(db_expense)
+    db.commit()
+    db.refresh(db_expense)
+    payee_info = f" to '{db_expense.paid_to}'" if db_expense.paid_to else ""
+    create_audit_log(
+        db,
+        "CREATE",
+        "Expense",
+        f"Logged ₹{db_expense.amount:,.2f} expense under '{db_expense.category}'{payee_info} ({db_expense.payment_status}, {db_expense.payment_method}) on {db_expense.date.isoformat()}",
+    )
+    return db_expense
+
+
+def update_expense(db: Session, expense_id: int, expense: schemas.ExpenseUpdate) -> models.Expense:
+    db_expense = db.query(models.Expense).filter(models.Expense.id == expense_id).first()
+    if not db_expense:
+        raise HTTPException(status_code=404, detail="Expense not found")
+
+    update_data = expense.model_dump(exclude_unset=True)
+    if "payment_method" in update_data and update_data["payment_method"] not in VALID_PAYMENT_METHODS:
+        raise HTTPException(status_code=400, detail=f"Invalid payment method: {update_data['payment_method']}")
+    if "payment_status" in update_data and update_data["payment_status"] not in VALID_PAYMENT_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid payment status: {update_data['payment_status']}")
+    if "category" in update_data and update_data["category"] is not None:
+        update_data["category"] = _ensure_expense_category_exists(db, update_data["category"])
+    if "amount" in update_data and update_data["amount"] is not None:
+        update_data["amount"] = round(float(update_data["amount"]), 2)
+    if "paid_to" in update_data:
+        update_data["paid_to"] = update_data["paid_to"].strip() if update_data["paid_to"] else None
+    if "description" in update_data:
+        update_data["description"] = update_data["description"].strip() if update_data["description"] else None
+
+    for key, value in update_data.items():
+        setattr(db_expense, key, value)
+
+    db.commit()
+    db.refresh(db_expense)
+    create_audit_log(
+        db,
+        "UPDATE",
+        "Expense",
+        f"Updated expense #{db_expense.id}: ₹{db_expense.amount:,.2f} under '{db_expense.category}' ({db_expense.payment_status}, {db_expense.payment_method}) on {db_expense.date.isoformat()}",
+    )
+    return db_expense
+
+
+def delete_expense(db: Session, expense_id: int) -> None:
+    db_expense = db.query(models.Expense).filter(models.Expense.id == expense_id).first()
+    if not db_expense:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    summary_msg = f"Deleted expense #{db_expense.id}: ₹{db_expense.amount:,.2f} under '{db_expense.category}' on {db_expense.date.isoformat()}"
+    db.delete(db_expense)
+    db.commit()
+    create_audit_log(db, "DELETE", "Expense", summary_msg)
+

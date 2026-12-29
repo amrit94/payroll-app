@@ -375,3 +375,68 @@ class UserOut(BaseModel):
     class Config:
         from_attributes = True
 
+
+# Business Expense Tracker Schemas (Standalone outflows)
+class ExpenseCategoryCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80, description="Category name")
+
+
+class ExpenseCategoryOut(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ExpenseBase(BaseModel):
+    date: date
+    category: str = Field(..., min_length=1, max_length=80, description="Expense category")
+    amount: float = Field(..., gt=0, description="Expense amount")
+    payment_method: str = Field("Cash", description="Cash, UPI, Bank Transfer, Cheque, or Other")
+    paid_to: Optional[str] = Field(None, max_length=160, description="Vendor or payee")
+    description: Optional[str] = Field(None, max_length=500, description="Optional note")
+    payment_status: str = Field("Paid", description="Paid or Pending")
+
+
+class ExpenseCreate(ExpenseBase):
+    pass
+
+
+class ExpenseUpdate(BaseModel):
+    date: Optional[date] = None
+    category: Optional[str] = Field(None, min_length=1, max_length=80)
+    amount: Optional[float] = Field(None, gt=0)
+    payment_method: Optional[str] = None
+    paid_to: Optional[str] = Field(None, max_length=160)
+    description: Optional[str] = Field(None, max_length=500)
+    payment_status: Optional[str] = None
+
+
+class ExpenseOut(ExpenseBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ExpenseCategoryBreakdown(BaseModel):
+    category: str
+    total_amount: float
+    count: int
+    percentage: float
+
+
+class ExpenseSummaryResponse(BaseModel):
+    month: Optional[str] = None
+    total_amount: float
+    paid_amount: float
+    pending_amount: float
+    count: int
+    top_category: Optional[str] = None
+    top_category_amount: float = 0.0
+    categories: List[ExpenseCategoryBreakdown] = []
+

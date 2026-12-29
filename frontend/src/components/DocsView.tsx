@@ -30,7 +30,7 @@ export default function DocsView() {
   return (
     <div className="space-y-6 animate-slide-up max-w-4xl">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+        <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
           <BookOpen className="h-6 w-6 text-indigo-400" />
           <span>System Guide &amp; Rules</span>
         </h2>

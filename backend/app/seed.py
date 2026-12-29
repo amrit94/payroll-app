@@ -192,6 +192,9 @@ def seed_database(force: bool = False):
                         weight=weight,
                     ))
             db.commit()
+
+        from .crud import ensure_default_expense_categories
+        ensure_default_expense_categories(db)
     finally:
         db.close()
 

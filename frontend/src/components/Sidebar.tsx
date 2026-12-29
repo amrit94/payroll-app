@@ -9,12 +9,13 @@ import {
   Lock, 
   Unlock,
   Wheat,
+  Wallet,
   LogOut
 } from 'lucide-react';
 
 interface SidebarProps {
-  activeTab: 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs';
-  setActiveTab: (tab: 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs') => void;
+  activeTab: 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'expenses' | 'docs';
+  setActiveTab: (tab: 'dashboard' | 'attendance' | 'monthly_snapshot' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'expenses' | 'docs') => void;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
   selectedMonth: string;
@@ -37,7 +38,7 @@ export default function Sidebar({
 }: SidebarProps) {
   const [isHovered, setIsHovered] = useState(false);
 
-  const handleNavClick = (tab: 'dashboard' | 'attendance' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'docs') => {
+  const handleNavClick = (tab: 'dashboard' | 'attendance' | 'emp_reports' | 'paddy_vendors' | 'paddy_compare' | 'expenses' | 'docs') => {
     const now = new Date();
     const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     setSelectedMonth(currentMonth);
@@ -119,6 +120,20 @@ export default function Sidebar({
             <Wheat className="h-5 w-5 flex-shrink-0" />
             <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
               Paddy Procurement
+            </span>
+          </button>
+
+          <button
+            onClick={() => handleNavClick('expenses')}
+            className={`w-full flex items-center space-x-3 px-4 py-3 md:px-3 rounded-xl transition-all duration-200 text-left min-h-[44px] ${
+              activeTab === 'expenses'
+                ? 'bg-gradient-to-r from-indigo-600/20 to-violet-600/10 text-indigo-300 border-l-4 border-indigo-500 font-medium'
+                : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+            }`}
+          >
+            <Wallet className="h-5 w-5 flex-shrink-0" />
+            <span className={`transition-all duration-200 whitespace-nowrap lg:opacity-100 lg:w-auto lg:overflow-visible ${isHovered ? 'opacity-100' : 'md:opacity-0 md:w-0 md:overflow-hidden'}`}>
+              Expenses
             </span>
           </button>
 

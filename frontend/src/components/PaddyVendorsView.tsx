@@ -861,7 +861,7 @@ export default function PaddyVendorsView({
       {/* HEADER SECTION & COMBINED VOLUME CARD */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
             <Wheat className="h-6 w-6 text-amber-500" />
             Paddy Procurement & Supplier Management
           </h2>
@@ -1241,7 +1241,7 @@ export default function PaddyVendorsView({
                       <span className="px-2.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider">
                         {supplierDetail.supplier_id}
                       </span>
-                      <h3 className="text-2xl font-extrabold text-white">{supplierDetail.name}</h3>
+                      <h3 className="text-lg sm:text-2xl font-extrabold text-white">{supplierDetail.name}</h3>
                       
                       <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-1 text-xs text-slate-400">
                         <span className="flex items-center">

@@ -180,3 +180,26 @@ class OTPVerification(Base):
     is_verified = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
+
+class ExpenseCategory(Base):
+    __tablename__ = "expense_categories"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+class Expense(Base):
+    __tablename__ = "expenses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    date = Column(Date, index=True, nullable=False)
+    category = Column(String, index=True, nullable=False)
+    amount = Column(Float, nullable=False)
+    payment_method = Column(String, default="Cash", nullable=False)  # Cash, UPI, Bank Transfer, Cheque, Other
+    paid_to = Column(String, nullable=True)
+    description = Column(String, nullable=True)
+    payment_status = Column(String, default="Paid", nullable=False)  # Paid, Pending
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+

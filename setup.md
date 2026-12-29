@@ -5,7 +5,6 @@ Quick reference for running the **Payroll** app in local testing, remote device 
 ---
 
 ## 🧪 Test Server
-
 ### 1. Test on Same Device
 
 Run both the backend and frontend together using the unified launcher script:
@@ -18,40 +17,19 @@ Run both the backend and frontend together using the unified launcher script:
 
 ---
 
-### 2. Test on Different Device
-
-#### Backend Setup
-
-1. Start an **ngrok** tunnel for port `8000`:
+### 2. Test on FE on Mobile
+1. Start an **ngrok** tunnel for port `8000` - Backend
    ```bash
    ngrok http 8000
    ```
-
-2. Run the FastAPI backend server:
+2. Start an **ngrok** tunnel for port `5173` - Frontend
    ```bash
-   uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+   ngrok http 5173
    ```
-
-#### Frontend Setup
-
-1. Update `vite.config.ts` with your ngrok tunnel URL:
+3. Update `vite.config.ts` with your ngrok tunnel URL:
    ```env
    VITE_API_BASE_URL=<ngrok_tunnel_url>
    ```
-
-2. Start the frontend via **Cloudflare Tunnel**:
-   ```bash
-   # Stop any existing server and free port 8005
-   kill -9 $(lsof -t -i:8005)
-
-   # Start the dev server on port 8005
-   npm run dev -- --host 0.0.0.0 --port 8005
-   ```
-
-3. Access the frontend at:
-   - [https://api.prasadricemill.com](https://api.prasadricemill.com)
-
----
 
 ## 🚀 Production Server
 
